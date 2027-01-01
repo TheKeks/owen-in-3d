@@ -162,7 +162,7 @@ let train = null;
   }
   if (len(line) > 200) {
     const total = len(line), cars = [0, 1, 2].map(() => {
-      const g = new THREE.Group(), box = (w, h, d, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.y = y; g.add(m); };
+      const g = new THREE.Group(); g.name = 'zug'; const box = (w, h, d, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .15 })); m.position.y = y; g.add(m); };
       box(3, 2.6, 16, 0xc8102e, 2); box(3.05, 0.8, 14.5, 0x1b2430, 2.5); box(2.6, 0.4, 15.5, 0xdddddd, 3.5); scene.add(g); return g; });
     const at = s => { s = THREE.MathUtils.clamp(s, 0, total);
       for (let i = 1; i < line.length; i++) { const [ax, an] = line[i - 1], [bx, bn] = line[i], d = Math.hypot(bx - ax, bn - an);
@@ -171,6 +171,7 @@ let train = null;
     const station = map.places.find(p => p.n === 'Bahnhof Owen')?.p;
     let stop = -1, near = 1e9;
     if (station) for (let q = 0; q < total; q += 10) { const [x, z] = at(q), d = Math.hypot(x - station[0], -z - station[1]); if (d < near) { near = d; stop = q; } }
+    if (stop >= 0 && near < 80) s = THREE.MathUtils.clamp(stop - 60, 30, total - 30); // Start kurz vor dem Bahnhof
     train = dt => {
       if (wait > 0) wait -= dt; else {
         const before = s; s += dir * 16 * dt;
@@ -377,7 +378,7 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
 $('title').textContent = 'Owen in 3D';
 $('go').disabled = false; $('go').textContent = 'Los geht’s';
 $('go').onclick = () => { $('intro').style.display = 'none'; sound(523, 784); };
-if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins };
+if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins, scene };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
