@@ -1,5 +1,5 @@
 // Minispiele. Jedes Spiel hat einen Startpunkt (Leuchtsäule) und läuft über api.
-export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal }) {
+export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal, free }) {
   const $ = id => document.getElementById(id);
   const find = (re, fallback) => map.places.find(p => re.test(p.n))?.p || fallback;
   const teck = find(/burg(ruine)? teck|^teck$/i, toLocal(48.5878, 9.4683));
@@ -8,6 +8,11 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   const bahnhof = find(/owen.*bahnhof|^owen$|bahnhof/i, toLocal(48.5880, 9.4430));
   const clamp = v => Math.max(5, Math.min(size - 5, v));
   const rnd = (c, r) => [clamp(c[0] + (Math.random() - .5) * 2 * r), clamp(c[1] + (Math.random() - .5) * 2 * r)];
+  // Punkt auf den nächsten Weg ziehen (falls einer in der Nähe ist), sonst neben die Häuser
+  const ways = map.roads.flatMap(w => w.p);
+  const onWay = ([x, n], max = 60) => { let b = null, d = max;
+    for (const [a, c] of ways) { const e = Math.hypot(a - x, c - n); if (e < d) { d = e; b = [a, c]; } }
+    return free(b || [x, n], 1); };
   const group = new THREE.Group(); scene.add(group);
   const add = (geo, color, x, n, h, extra) => {
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: .35, ...extra }));
@@ -18,6 +23,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
 
   // Hilfsspiel: Kette von Punkten nacheinander erreichen
   function course(points, { height, radius, ring }) {
+    if (!ring) points = points.map(p => onWay(p));
     const marks = points.map(([x, n], i) => {
       const h = typeof height === 'function' ? height(i) : height;
       const m = ring ? add(new THREE.TorusGeometry(radius, 1, 10, 32), 0xffc31f, x, n, h) : add(new THREE.CylinderGeometry(.5, .5, 12, 8), 0xffc31f, x, n, 6);
@@ -38,7 +44,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   });
 
   const games = [
-    { id: 'gleiten', name: 'Segelflug von der Teck', at: teck, help: 'Flieg durch alle Ringe bis ins Städtle. Leertaste steigt, C sinkt.', limit: 120,
+    { id: 'gleiten', name: 'Segelflug von der Teck', at: teck, help: 'Flieg durch alle Ringe bis ins Städtle. Leertaste/▲ steigt, C/▼ sinkt.', limit: 120,
       start() {
         const drop = ground(teck[0], -teck[1]) - ground(rathaus[0], -rathaus[1]) + 60;
         player.set(teck, { flying: true, alt: 60, face: rathaus });
@@ -50,16 +56,17 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         return course(line(from, kirche, 9, 90), { radius: 7 }); } },
     { id: 'aepfel', name: 'Streuobst-Ernte', at: [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)], help: '20 Äpfel einsammeln, 60 Sekunden.', limit: 60,
       start() { const c = [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)];
-        const apples = Array.from({ length: 20 }, () => ball(0xd8232a, ...rnd(c, 45), 1.2, .6)); let n = 0;
+        const apples = Array.from({ length: 20 }, () => ball(0xd8232a, ...free(rnd(c, 45), 1), 1.2, .6)); let n = 0;
         return () => { for (const a of apples) if (a.visible && dist(a) < 2.2) { a.visible = false; n++; }
           return { text: `${n}/20`, done: n === 20, target: apples.find(a => a.visible) }; }; } },
-    { id: 'bahn', name: 'Die Teckbahn erwischen', at: rathaus, help: 'Vom Rathaus zum Bahnhof, bevor der Zug abfährt. Shift rennt!', limit: 90,
+    { id: 'bahn', name: 'Die Teckbahn erwischen', at: rathaus, help: 'Vom Rathaus zum Bahnhof, bevor der Zug abfährt. Shift oder Joystick ganz durchdrücken = rennen!', limit: 90,
       start() { player.set(rathaus, { face: bahnhof }); return course([bahnhof], { radius: 10 }); } },
     { id: 'glocken', name: 'Glocken-Memory', at: kirche, help: 'Merk dir die Reihenfolge und lauf die Farben ab.', limit: 120,
       start() {
         const cols = [0xe53935, 0x43a047, 0x1e88e5, 0xfdd835];
-        const pads = cols.map((c, i) => add(new THREE.CylinderGeometry(3, 3, .6, 24), c, clamp(kirche[0] + 25 + (i % 2) * 9), clamp(kirche[1] + (i >> 1) * 9), .6));
-        player.set([clamp(kirche[0] + 29.5), clamp(kirche[1] - 8)], { face: [kirche[0] + 29.5, kirche[1] + 4] });
+        const [px, pn] = free([kirche[0] + 30, kirche[1]], 12);
+        const pads = cols.map((c, i) => add(new THREE.CylinderGeometry(3, 3, .6, 24), c, px - 4.5 + (i % 2) * 9, pn - 4.5 + (i >> 1) * 9, .6));
+        player.set([px, pn - 11], { face: [px, pn] });
         let seq = [rand()], show = 0, step = 0, on = -1, ctx;
         function rand() { return Math.random() * 4 | 0; }
         const beep = i => { try { ctx ||= new AudioContext(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = [330, 392, 494, 587][i];
@@ -86,6 +93,9 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         return () => { for (const a of b) if (a.visible && dist(a, true) < 8) { a.visible = false; n++; }
           return { text: `${n}/12`, done: n === 12, target: b.find(a => a.visible) }; }; } },
   ];
+
+  // Startpunkte ins Freie legen
+  for (const g of games) g.at = free(g.at, 3);
 
   // Startsäulen
   const beams = games.map(g => { const [x, n] = g.at; const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 60, 12, 1, true),
@@ -115,8 +125,8 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         return;
       }
       near = games.find(g => Math.hypot(g.at[0] - player.x, -g.at[1] - player.z) < 12) || null;
-      beams.forEach(b => b.visible = true);
-      if (near) { panel.hidden = false; btn.hidden = false; btn.textContent = 'Start (E)'; info.textContent = `${near.name}: ${near.help}${best(near.id) ? ` Bestzeit ${best(near.id)} s` : ''}`; }
+      beams.forEach(b => b.visible = Math.hypot(b.position.x - player.x, b.position.z - player.z) > 8);
+      if (near) { panel.hidden = false; btn.hidden = false; btn.textContent = matchMedia('(pointer: coarse)').matches ? 'Start' : 'Start (E)'; info.textContent = `${near.name}: ${near.help}${best(near.id) ? ` Bestzeit ${best(near.id)} s` : ''}`; }
       else if (!info.textContent.match(/^[🏆⏱A]/u)) panel.hidden = true;
     },
   };

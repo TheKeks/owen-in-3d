@@ -31,7 +31,7 @@ for _ in range(250):
 with zipfile.ZipFile(raw/"lod2_531_5382.zip", "w") as z:
     z.writestr("a.gml", '<c:CityModel xmlns:c="urn:c" xmlns:b="urn:b" xmlns:g="http://www.opengis.net/gml">'+"".join(body)+"</c:CityModel>")
 def way(tags, pts): return {"type": "way", "tags": tags, "geometry": [{"lat": a, "lon": b} for a, b in pts]}
-(raw/"osm.json").write_text(json.dumps({"elements": [
+(raw/"osm2.json").write_text(json.dumps({"elements": [
     way({"highway": "primary", "name": "Teststraße"}, [(48.575, 9.44), (48.59, 9.446), (48.605, 9.45)]),
     way({"waterway": "river"}, [(48.57, 9.45), (48.60, 9.452)]),
     {"type": "node", "lat": 48.587, "lon": 9.448, "tags": {"name": "Testplatz", "amenity": "townhall"}}]}))

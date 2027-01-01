@@ -167,13 +167,13 @@ def to_utm(lat, lon):
     return x, y
 
 def osm(raw):
-    cache = raw / "osm.json"
+    cache = raw / "osm2.json"
     if not cache.exists():
         corners = [(48.55, 9.40), (48.63, 9.50)]
         bbox = f"{corners[0][0]},{corners[0][1]},{corners[1][0]},{corners[1][1]}"
-        q = f"""[out:json][timeout:180];(way[highway]({bbox});way[waterway]({bbox});
-        nwr[name][amenity]({bbox});nwr[name][historic]({bbox});nwr[name][railway=station]({bbox});
-        nwr[name][leisure]({bbox});nwr[name][natural=peak]({bbox}););out geom center;"""
+        q = f"""[out:json][timeout:180];(way[highway]({bbox});way[waterway]({bbox}););out geom;
+        (nwr[name][amenity]({bbox});nwr[name][historic]({bbox});nwr[name][railway=station]({bbox});
+        nwr[name][leisure]({bbox});nwr[name][natural=peak]({bbox}););out center;"""
         mirrors = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
                    "https://overpass.kumi.systems/api/interpreter"]
         for i, url in enumerate(mirrors * 3):

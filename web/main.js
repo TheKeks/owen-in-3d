@@ -138,14 +138,33 @@ const player = {
     if (face) yaw = Math.atan2(face[0] - x, face[1] - n);
   },
 };
+// belegte Fläche (unter Dächern), damit niemand in einem Haus startet
+const built = new Set();
+for (let i = 0; i < roofs.length; i += 9) {
+  const [ax, az, bx, bz, cx, cz] = [roofs[i], roofs[i + 2], roofs[i + 3], roofs[i + 5], roofs[i + 6], roofs[i + 8]];
+  const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+  if (!d) continue;
+  for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++)
+    for (let z = Math.floor(Math.min(az, bz, cz)); z <= Math.max(az, bz, cz); z++) {
+      const u = ((bz - cz) * (x + .5 - cx) + (cx - bx) * (z + .5 - cz)) / d, v = ((cz - az) * (x + .5 - cx) + (ax - cx) * (z + .5 - cz)) / d;
+      if (u >= 0 && v >= 0 && u + v <= 1) built.add(key(x, z));
+    }
+}
+function free([x, n], r = 2) { // nächster freier Platz mit Radius r (Koordinaten: Ost, Nord)
+  const ok = (a, b) => { for (let i = -r; i <= r; i += 2) for (let j = -r; j <= r; j += 2) if (built.has(key(a + i, -(b + j))) || solid.has(key(a + i, -(b + j)))) return false; return true; };
+  for (let d = 0; d < 150; d += 3) for (let k = 0; k < (d ? 16 : 1); k++) {
+    const a = x + Math.cos(k / 16 * Math.PI * 2) * d, b = n + Math.sin(k / 16 * Math.PI * 2) * d;
+    if (ok(a, b)) return [a, b];
+  }
+  return [x, n];
+}
 function goto(x, n) {
-  let z = -n;
-  for (let r = 0; r < 60 && solid.has(key(x, z)); r++) z += 1;
-  pos.set(x, 0, z);
+  [x, n] = free([x, n]);
+  pos.set(x, 0, -n);
 }
 for (const [i, p] of map.places.entries()) $('places').add(new Option(p.n, i));
-const start = map.places.find(p => /rathaus|marienkirche/i.test(p.n)) || map.places[0];
-if (start) goto(...start.p);
+const start = map.places.find(p => /^rathaus/i.test(p.n)) || map.places.find(p => /marienkirche/i.test(p.n)) || map.places[0];
+if (start) { goto(...free(start.p, 6)); yaw = Math.atan2(3700 - pos.x, 1856 + pos.z); }
 $('places').onchange = e => { const p = map.places[e.target.value]; if (p) goto(...p.p); e.target.blur(); };
 const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').textContent = flying ? 'Laufen (F)' : 'Fliegen (F)'; };
 $('fly').onclick = e => { toggleFly(); e.target.blur(); };
@@ -154,7 +173,7 @@ $('fly').onclick = e => { toggleFly(); e.target.blur(); };
 const coins = map.places.slice(0, 10).map(p => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.25, 24), new THREE.MeshLambertMaterial({ color: 0xffc31f, emissive: 0x664400 }));
   m.rotation.x = Math.PI / 2;
-  const x = p.p[0] + 4, z = -p.p[1];
+  const [x, n] = free([p.p[0] + 4, p.p[1]], 2), z = -n;
   m.position.set(x, ground(x, z) + 1.6, z); scene.add(m); return m;
 });
 let got = 0;
@@ -200,11 +219,13 @@ $('time').oninput = e => daylight(+e.target.value); daylight(14);
 const mm = $('map').getContext('2d'), base = document.createElement('canvas');
 base.width = base.height = 340;
 { const c = base.getContext('2d'), k = 340 / S; c.fillStyle = '#dfe8d5'; c.fillRect(0, 0, 340, 340);
+  c.fillStyle = '#9a8f86';
+  for (let i = 0; i < roofs.length; i += 9) c.fillRect(roofs[i] * k - .5, 340 + roofs[i + 2] * k - .5, 1.6, 1.6);
   for (const [list, col] of [[map.roads, '#888'], [map.water, '#4a86b8']]) { c.strokeStyle = col;
     for (const w of list) { c.beginPath(); w.p.forEach(([x, n], i) => c[i ? 'lineTo' : 'moveTo'](x * k, 340 - n * k)); c.stroke(); } } }
 $('map').onclick = e => { const r = e.target.getBoundingClientRect(); goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
 
-const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal });
+const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free });
 { // Burg Teck: Fahne und Sprungziel
   const [x, n] = games.teck, y = ground(x, -n);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
@@ -213,7 +234,12 @@ const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLo
   flag.position.set(x + 7, y + 36, -n); scene.add(pole, flag);
   $('places').add(new Option('🏰 Burg Teck', 'teck'), 1);
 }
-$('places').onchange = e => { const p = e.target.value === 'teck' ? { p: games.teck } : map.places[e.target.value]; if (p) goto(...p.p); e.target.value = ''; e.target.blur(); };
+$('places').onchange = e => { if (e.target.value === 'teck') { // Luftansicht auf die Burg
+    const [x, n] = games.teck; const from = [x - 190, n - 110]; player.set(from, { flying: true, alt: ground(x, -n) - ground(from[0], -from[1]) + 75, face: games.teck }); pitch = 0.28;
+  } else { const p = map.places[e.target.value]; if (p) goto(...p.p); } e.target.value = ''; e.target.blur(); };
+if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
+  const [x, n] = start.p; player.set([x - 220, n - 60], { flying: true, alt: 90, face: games.teck }); pitch = 0.3;
+}
 $('title').textContent = 'Owen in 3D';
 let last = performance.now();
 renderer.setAnimationLoop(now => {
@@ -221,7 +247,7 @@ renderer.setAnimationLoop(now => {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
   const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
   yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2;
-  let v = (flying ? 60 : keys.ShiftLeft ? 14 : 5) * dt;
+  let v = (flying ? 60 : keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.97 ? 14 : 5) * dt; // Joystick ganz durchdrücken = rennen
   if (player.bike && !flying) { // Rad: bergab schneller
     const slope = ground(pos.x, pos.z) - ground(pos.x + Math.sin(yaw) * 4, pos.z - Math.cos(yaw) * 4);
     speed = THREE.MathUtils.clamp(speed + (f > 0 ? 4 : -6) * dt + slope * 3 * dt, 0, 28);
