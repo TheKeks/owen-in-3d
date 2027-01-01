@@ -1,0 +1,235 @@
+import * as THREE from 'three';
+import { initGames } from './games.js';
+const $ = id => document.getElementById(id);
+const get = async (f, type) => {
+  const r = await fetch('data/' + f);
+  if (!r.ok) throw new Error(f + ' fehlt');
+  return type === 'json' ? r.json() : new Float32Array(await r.arrayBuffer());
+};
+let meta, H, walls, roofs, trees, map;
+try {
+  [meta, H, walls, roofs, trees, map] = await Promise.all([get('meta.json', 'json'), get('terrain.bin'),
+    get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
+} catch (e) { $('title').textContent = 'Noch keine Daten: ' + e.message; throw e; }
+const S = meta.size, N = meta.n, STEP = meta.step;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color();
+scene.fog = new THREE.Fog(0, 600, 3500);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 8000);
+const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+const sun = new THREE.DirectionalLight(0xffffff, 2), amb = new THREE.HemisphereLight(0xcfe4ff, 0x667755, 1.2);
+scene.add(sun, amb);
+
+// x = Ost, z = -Nord
+function ground(x, z) {
+  const c = THREE.MathUtils.clamp(x / STEP, 0, N - 1.001), r = THREE.MathUtils.clamp(-z / STEP, 0, N - 1.001);
+  const i = c | 0, j = r | 0, u = c - i, v = r - j, h = (a, b) => H[b * N + a];
+  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+}
+{ // Gelände mit Luftbild
+  const g = new THREE.PlaneGeometry(S, S, N - 1, N - 1);
+  g.rotateX(-Math.PI / 2); g.translate(S / 2, 0, -S / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const tex = new THREE.TextureLoader().load('data/ortho.jpg');
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex })));
+}
+function mesh(data, color) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })));
+}
+function tinted(data, palette) { // Farbe je 30-m-Feld, damit nicht jedes Haus gleich aussieht
+  const g = new THREE.BufferGeometry(), col = new Float32Array(data.length), c = new THREE.Color();
+  for (let i = 0; i < data.length; i += 9) {
+    const h = Math.abs(Math.sin(Math.round(data[i] / 14) * 12.9898 + Math.round(data[i + 2] / 14) * 78.233) * 43758.5453);
+    c.setHex(palette[Math.floor((h % 1) * palette.length)]);
+    for (let k = 0; k < 9; k += 3) c.toArray(col, i + k);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+}
+tinted(walls, [0xf1e9d8, 0xe8d9b5, 0xf6f3ec, 0xd9c3a5, 0xcfd6d4, 0xe6cfc0]);
+tinted(roofs, [0xa8503c, 0x8f3f30, 0xb5654a, 0x7a4a3c, 0x5c5a5a]);
+{ // Wolken
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
+  const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
+  for (let i = 0; i < 90; i++) {
+    const a = i / 3 | 0, r = n => Math.abs(Math.sin(n * 91.7) * 4375.85) % 1;
+    o.position.set(r(a + 1) * S + (i % 3) * 55, 620 + r(a + 7) * 120, -r(a + 13) * S);
+    o.scale.set(70 + r(i) * 50, 22 + r(i + 2) * 12, 45 + r(i + 5) * 30); o.updateMatrix(); clouds.setMatrixAt(i, o.matrix);
+  }
+  scene.add(clouds);
+}
+{ // Bäume
+  const n = trees.length / 4, crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
+  const o = new THREE.Object3D();
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
+    o.position.set(x, y + h * 0.6, z); o.scale.set(h * 0.28, h * 0.42, h * 0.28); o.updateMatrix(); crown.setMatrixAt(i, o.matrix);
+  }
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), n);
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
+    o.position.set(x, y + h * 0.2, z); o.scale.set(h * 0.07, h * 0.4, h * 0.07); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
+  }
+  scene.add(crown, trunk);
+}
+function ribbons(list, width, color, lift) {
+  const pos = [];
+  for (const way of list) for (let k = 1; k < way.p.length; k++) {
+    const [ax, an] = way.p[k - 1], [bx, bn] = way.p[k], len = Math.hypot(bx - ax, bn - an);
+    if (!len) continue;
+    const w = width(way.t) / 2, ox = -(bn - an) / len * w, on = (bx - ax) / len * w, parts = Math.ceil(len / 4);
+    for (let s = 0; s < parts; s++) {
+      const q = [s / parts, (s + 1) / parts].flatMap(t => [1, -1].map(side => {
+        const x = ax + (bx - ax) * t + ox * side, z = -(an + (bn - an) * t + on * side);
+        return [x, ground(x, z) + lift, z];
+      }));
+      for (const i of [0, 1, 2, 1, 3, 2]) pos.push(...q[i]);
+    }
+  }
+  mesh(new Float32Array(pos), color);
+}
+ribbons(map.roads, t => ({ primary: 8, secondary: 7, tertiary: 6, residential: 5 })[t] || 2.2, 0x777777, 0.35);
+ribbons(map.water, t => t === 'river' ? 7 : 2, 0x4a86b8, 0.25);
+
+// Kollision: Wandkanten in ein 1-m-Raster
+const solid = new Set(), key = (x, z) => Math.floor(x) * 10000 + Math.floor(-z);
+for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) {
+  const x = walls[i + a], z = walls[i + a + 2], dx = walls[i + b] - x, dz = walls[i + b + 2] - z;
+  const n = Math.ceil(Math.hypot(dx, dz) * 2) + 1;
+  for (let s = 0; s <= n; s++) solid.add(key(x + dx * s / n, z + dz * s / n));
+}
+
+const pos = new THREE.Vector3(S / 2, 0, -S / 2);
+let yaw = 0, pitch = 0, flying = false, alt = 120, speed = 0;
+function toLocal(lat, lon) { // Näherung um Owen, auf wenige Meter genau
+  const e = 533188 + (lon - 9.45) * 73780, n = 5381650 + (lat - 48.5872) * 111200 + (lon - 9.45) * 780;
+  return [e - 531000, n - 5380000];
+}
+const player = {
+  bike: false, y: 0,
+  get x() { return pos.x; }, get z() { return pos.z; },
+  set([x, n], { flying: f = false, alt: a = 120, face, bike = false } = {}) {
+    goto(x, n); if (f !== flying) toggleFly(); alt = a; pitch = 0; speed = 0; this.bike = bike;
+    if (face) yaw = Math.atan2(face[0] - x, face[1] - n);
+  },
+};
+function goto(x, n) {
+  let z = -n;
+  for (let r = 0; r < 60 && solid.has(key(x, z)); r++) z += 1;
+  pos.set(x, 0, z);
+}
+for (const [i, p] of map.places.entries()) $('places').add(new Option(p.n, i));
+const start = map.places.find(p => /rathaus|marienkirche/i.test(p.n)) || map.places[0];
+if (start) goto(...start.p);
+$('places').onchange = e => { const p = map.places[e.target.value]; if (p) goto(...p.p); e.target.blur(); };
+const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').textContent = flying ? 'Laufen (F)' : 'Fliegen (F)'; };
+$('fly').onclick = e => { toggleFly(); e.target.blur(); };
+
+// Taler sammeln
+const coins = map.places.slice(0, 10).map(p => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.25, 24), new THREE.MeshLambertMaterial({ color: 0xffc31f, emissive: 0x664400 }));
+  m.rotation.x = Math.PI / 2;
+  const x = p.p[0] + 4, z = -p.p[1];
+  m.position.set(x, ground(x, z) + 1.6, z); scene.add(m); return m;
+});
+let got = 0;
+const showCoins = () => $('coins').textContent = got === coins.length ? '🏆 Alle Taler gefunden!' : `Teck-Taler: ${got}/${coins.length}`;
+showCoins();
+
+const keys = {};
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyF') toggleFly(); });
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+let drag = null;
+renderer.domElement.onpointerdown = e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+addEventListener('pointermove', e => {
+  if (drag?.id !== e.pointerId) return;
+  yaw += (e.clientX - drag.x) * 0.005; pitch = THREE.MathUtils.clamp(pitch + (e.clientY - drag.y) * 0.004, -1.4, 1.4);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+addEventListener('pointerup', e => { if (drag?.id === e.pointerId) drag = null; });
+for (const [id, code] of [['up', 'Space'], ['down', 'KeyC']]) {
+  const b = $(id);
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); keys[code] = true; };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => keys[code] = false;
+  b.oncontextmenu = e => e.preventDefault();
+}
+const joy = { x: 0, y: 0 }, stick = $('stick'), knob = $('knob');
+const move = e => {
+  const r = stick.getBoundingClientRect();
+  let x = (e.clientX - r.left - 55) / 45, y = (e.clientY - r.top - 55) / 45;
+  const l = Math.max(1, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l;
+  knob.style.transform = `translate(${joy.x * 35}px,${joy.y * 35}px)`;
+};
+stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); move(e); };
+stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) move(e); };
+stick.onpointerup = stick.onpointercancel = () => { joy.x = joy.y = 0; knob.style.transform = ''; };
+
+function daylight(t) {
+  const a = (t - 6) / 14 * Math.PI, up = Math.max(0, Math.sin(a));
+  sun.position.set(Math.cos(a), up + 0.1, 0.5); sun.intensity = up * 2.2; amb.intensity = 0.35 + up;
+  scene.background.setHSL(0.58, 0.55, 0.08 + up * 0.65); scene.fog.color.copy(scene.background);
+}
+$('time').oninput = e => daylight(+e.target.value); daylight(14);
+
+const mm = $('map').getContext('2d'), base = document.createElement('canvas');
+base.width = base.height = 340;
+{ const c = base.getContext('2d'), k = 340 / S; c.fillStyle = '#dfe8d5'; c.fillRect(0, 0, 340, 340);
+  for (const [list, col] of [[map.roads, '#888'], [map.water, '#4a86b8']]) { c.strokeStyle = col;
+    for (const w of list) { c.beginPath(); w.p.forEach(([x, n], i) => c[i ? 'lineTo' : 'moveTo'](x * k, 340 - n * k)); c.stroke(); } } }
+$('map').onclick = e => { const r = e.target.getBoundingClientRect(); goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
+
+const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal });
+{ // Burg Teck: Fahne und Sprungziel
+  const [x, n] = games.teck, y = ground(x, -n);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
+  pole.position.set(x, y + 20, -n);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide }));
+  flag.position.set(x + 7, y + 36, -n); scene.add(pole, flag);
+  $('places').add(new Option('🏰 Burg Teck', 'teck'), 1);
+}
+$('places').onchange = e => { const p = e.target.value === 'teck' ? { p: games.teck } : map.places[e.target.value]; if (p) goto(...p.p); e.target.value = ''; e.target.blur(); };
+$('title').textContent = 'Owen in 3D';
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
+  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+  yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2;
+  let v = (flying ? 60 : keys.ShiftLeft ? 14 : 5) * dt;
+  if (player.bike && !flying) { // Rad: bergab schneller
+    const slope = ground(pos.x, pos.z) - ground(pos.x + Math.sin(yaw) * 4, pos.z - Math.cos(yaw) * 4);
+    speed = THREE.MathUtils.clamp(speed + (f > 0 ? 4 : -6) * dt + slope * 3 * dt, 0, 28);
+    v = speed * dt;
+  }
+  const fw = player.bike && !flying ? (speed > 0 ? 1 : 0) : f;
+  const dx = (Math.sin(yaw) * fw + Math.cos(yaw) * s) * v, dz = (-Math.cos(yaw) * fw + Math.sin(yaw) * s) * v;
+  const nx = THREE.MathUtils.clamp(pos.x + dx, 1, S - 1), nz = THREE.MathUtils.clamp(pos.z + dz, 1 - S, -1);
+  if (flying || !solid.has(key(nx, pos.z))) pos.x = nx;
+  if (flying || !solid.has(key(pos.x, nz))) pos.z = nz;
+  alt = THREE.MathUtils.clamp(alt + ((keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0)) * 50 * dt, 10, 600);
+  camera.position.set(pos.x, ground(pos.x, pos.z) + (flying ? alt : 1.7), pos.z);
+  camera.rotation.set(flying && !pitch ? -0.35 : -pitch, -yaw, 0, 'YXZ');
+  player.y = camera.position.y;
+  games.update(dt);
+  for (const c of coins) {
+    c.rotation.z += dt * 2;
+    if (c.visible && Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 3 && !flying) { c.visible = false; got++; showCoins(); }
+  }
+  const k = 340 / S, px = pos.x * k, py = 340 + pos.z * k;
+  mm.drawImage(base, 0, 0); mm.fillStyle = '#ffc31f';
+  for (const c of coins) if (c.visible) mm.fillRect(c.position.x * k - 3, 340 + c.position.z * k - 3, 6, 6);
+  mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.fillStyle = '#d22';
+  mm.beginPath(); mm.moveTo(0, -10); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.fill(); mm.restore();
+  renderer.render(scene, camera);
+});

@@ -1,0 +1,39 @@
+name: Owen bauen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tools/**", "requirements.txt", ".github/workflows/build.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: owen-bauen
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: raw
+          key: geo-${{ github.run_id }}
+          restore-keys: geo-
+      - run: python tools/build.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: raw
+          key: geo-${{ github.run_id }}
+      - name: Daten ins Repo schreiben
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/data
+          git diff --cached --quiet || git commit -m "Geodaten aktualisiert"
+          git pull --rebase
+          git push
