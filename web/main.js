@@ -15,6 +15,14 @@ try {
     get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
 } catch (e) { $('go').textContent = $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
 const S = meta.size;
+{ // Orte aufräumen: Wichtiges zuerst, Arztpraxen & Co. raus
+  const junk = /^Dr\.|DHL|PowerStation|P\+M|Sparkasse|Volksbank|bank\b|Kantine|Praxis|Apotheke|Brucken |Sybille|Dettingen|Parkplatz|Dr\. med/i;
+  for (const p of map.places) if (p.n === 'Stadtverwaltung Owen') p.n = 'Rathaus';
+  const top = ['Rathaus', 'Marienkirche', 'Bahnhof Owen', 'Burg Teck'];
+  const c = map.places.find(p => p.n === 'Marienkirche')?.p || [2000, 1700];
+  const rank = p => (top.indexOf(p.n) + 1 || 99) * 1e5 + Math.hypot(p.p[0] - c[0], p.p[1] - c[1]);
+  map.places = map.places.filter(p => !junk.test(p.n)).sort((a, b) => rank(a) - rank(b));
+}
 const mobile = matchMedia('(pointer: coarse)').matches;
 let N = meta.n, STEP = meta.step;
 if (mobile && N > 600) { // Handy: Gelände halb so fein
@@ -38,7 +46,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color();
 scene.fog = new THREE.Fog(0, 600, 3500);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.3, 8000);
-const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 70; /* Hochformat: mehr Rundumblick */ camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 const sun = new THREE.DirectionalLight(0xffffff, 2), amb = new THREE.HemisphereLight(0xcfe4ff, 0x667755, 1.2);
 scene.add(sun, amb);
@@ -72,9 +80,28 @@ function tinted(data, palette) { // Farbe je 30-m-Feld, damit nicht jedes Haus g
     for (let k = 0; k < 9; k += 3) c.toArray(col, i + k);
   }
   g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  scene.add(m); return m;
 }
-tinted(walls, [0xf1e9d8, 0xe8d9b5, 0xf6f3ec, 0xd9c3a5, 0xcfd6d4, 0xe6cfc0]);
+const houses = tinted(walls, [0xf1e9d8, 0xe8d9b5, 0xf6f3ec, 0xd9c3a5, 0xcfd6d4, 0xe6cfc0]);
+const glow = { value: 0 }; // abends leuchten die Fenster
+{ // Fenster: Raster im Shader, Höhe über Gelände je Eckpunkt
+  const h = new Float32Array(walls.length / 3);
+  for (let i = 0; i < h.length; i++) h[i] = walls[i * 3 + 1] - ground(walls[i * 3], walls[i * 3 + 2]);
+  houses.geometry.setAttribute('up', new THREE.BufferAttribute(h, 1));
+  houses.material.onBeforeCompile = s => {
+    s.uniforms.glow = glow;
+    s.vertexShader = 'attribute float up; varying float vUp; varying float vAlong;\n' + s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvUp = up; vec2 tg = normalize(vec2(-normal.z, normal.x) + 1e-5); vAlong = dot(position.xz, tg);');
+    s.fragmentShader = 'uniform float glow; varying float vUp; varying float vAlong;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 cell = vec2(vAlong / 2.3, (vUp - 0.35) / 2.8), f = fract(cell);
+        float win = step(0.3, f.x) * step(f.x, 0.72) * step(0.3, f.y) * step(f.y, 0.78) * step(0.0, cell.y) * step(vUp, 13.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.12, 0.17), win);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(1.0, 0.75, 0.3) * win * glow * step(0.45, fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453));`);
+  };
+}
 tinted(roofs, [0xa8503c, 0x8f3f30, 0xb5654a, 0x7a4a3c, 0x5c5a5a]);
 { // Wolken
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
@@ -138,7 +165,7 @@ const player = {
   get yaw() { return yaw; },
   get x() { return pos.x; }, get z() { return pos.z; },
   set([x, n], { flying: f = false, alt: a = 120, face, bike = false } = {}) {
-    goto(x, n); if (f !== flying) toggleFly(); alt = a; pitch = 0; speed = 0; this.bike = bike;
+    goto(...free([x, n], f ? 0 : 4)); if (f !== flying) toggleFly(); alt = a; pitch = 0; speed = 0; this.bike = bike;
     if (face) yaw = Math.atan2(face[0] - x, face[1] - n);
   },
 };
@@ -166,6 +193,19 @@ function goto(x, n) {
   [x, n] = free([x, n]);
   pos.set(x, 0, -n);
 }
+const roadPts = map.roads.flatMap(w => w.p);
+function visit(target) { // auf eine Straße in der Nähe stellen, mit Blick auf das Ziel
+  let best = null, score = 1e9;
+  for (const [x, n] of roadPts) {
+    const d = Math.hypot(x - target[0], n - target[1]);
+    if (d < 10 || d > 70 || built.has(key(x, -n))) continue;
+    let clear = 0; // freie Sicht Richtung Ziel
+    while (clear < d && !solid.has(key(x + (target[0] - x) * clear / d, -(n + (target[1] - n) * clear / d)))) clear++;
+    const s = Math.abs(d - 30) - Math.min(clear, 30) * 2;
+    if (s < score) { score = s; best = [x, n]; }
+  }
+  player.set(best || target, { face: target });
+}
 for (const [i, p] of map.places.entries()) $('places').add(new Option(p.n, i));
 const start = map.places.find(p => /^rathaus/i.test(p.n)) || map.places.find(p => /marienkirche/i.test(p.n)) || map.places[0];
 if (start) { goto(...free(start.p, 6)); yaw = Math.atan2(3700 - pos.x, 1856 + pos.z); }
@@ -185,7 +225,9 @@ function sound(...freqs) {
 }
 
 // Taler sammeln
-const coins = map.places.slice(0, 10).map(p => {
+const spread = []; // 10 Taler mit Abstand zueinander
+for (const p of map.places) if (spread.length < 10 && spread.every(q => Math.hypot(q.p[0] - p.p[0], q.p[1] - p.p[1]) > 140)) spread.push(p);
+const coins = spread.map(p => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.25, 24), new THREE.MeshLambertMaterial({ color: 0xffc31f, emissive: 0x664400 }));
   m.rotation.x = Math.PI / 2;
   const [x, n] = free([p.p[0] + 4, p.p[1]], 2), z = -n;
@@ -226,6 +268,7 @@ stick.onpointerup = stick.onpointercancel = () => { joy.x = joy.y = 0; knob.styl
 
 function daylight(t) {
   const a = (t - 6) / 14 * Math.PI, up = Math.max(0, Math.sin(a));
+  glow.value = THREE.MathUtils.clamp((0.35 - up) * 3, 0, 1);
   sun.position.set(Math.cos(a), up + 0.1, 0.5); sun.intensity = up * 2.2; amb.intensity = 0.35 + up;
   scene.background.setHSL(0.58, 0.55, 0.08 + up * 0.65); scene.fog.color.copy(scene.background);
 }
@@ -256,7 +299,7 @@ const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLo
 }
 $('places').onchange = e => { if (e.target.value === 'teck') { // Luftansicht auf die Burg
     const [x, n] = games.teck; const from = [x - 190, n - 110]; player.set(from, { flying: true, alt: ground(x, -n) - ground(from[0], -from[1]) + 75, face: games.teck }); pitch = 0.28;
-  } else { const p = map.places[e.target.value]; if (p) goto(...p.p); } e.target.value = ''; e.target.blur(); };
+  } else { const p = map.places[e.target.value]; if (p) visit(p.p); } e.target.value = ''; e.target.blur(); };
 if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
   const [x, n] = start.p; player.set([x - 220, n - 60], { flying: true, alt: 90, face: games.teck }); pitch = 0.3;
 }
