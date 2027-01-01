@@ -10,11 +10,26 @@ let meta, H, walls, roofs, trees, map;
 try {
   [meta, H, walls, roofs, trees, map] = await Promise.all([get('meta.json', 'json'), get('terrain.bin'),
     get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
-} catch (e) { $('title').textContent = 'Noch keine Daten: ' + e.message; throw e; }
-const S = meta.size, N = meta.n, STEP = meta.step;
+} catch (e) { $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
+const S = meta.size;
+const mobile = matchMedia('(pointer: coarse)').matches;
+let N = meta.n, STEP = meta.step;
+if (mobile && N > 600) { // Handy: Gelände halb so fein
+  const n = ((N - 1) >> 1) + 1, h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = H[j * 2 * N + i * 2];
+  H = h; N = n; STEP *= 2;
+}
+{ // Bäume ausdünnen, damit es flüssig bleibt
+  const max = mobile ? 9000 : 40000, count = trees.length / 4;
+  if (count > max) {
+    const t = new Float32Array(max * 4);
+    for (let i = 0; i < max; i++) { const k = Math.floor(i * count / max); t.set(trees.subarray(k * 4, k * 4 + 4), i * 4); }
+    trees = t;
+  }
+}
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color();
