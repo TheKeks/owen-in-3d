@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lädt offene Geodaten für Owen und erzeugt die Dateien in web/data/."""
-import argparse, io, json, math, re, sys, time, zipfile
+import argparse, io, json, math, re, sys, zipfile
 from pathlib import Path
 import numpy as np
 import requests
@@ -166,26 +166,55 @@ def to_utm(lat, lon):
     y = k0 * (M + nu * math.tan(p) * (A*A/2 + (5-T+9*C+4*C*C)*A**4/24 + (61-58*T+T*T+600*C-330*ep2)*A**6/720))
     return x, y
 
+PBF = "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/stuttgart-regbez-latest.osm.pbf"
+BBOX = (48.55, 9.40, 48.63, 9.50)  # Süd, West, Nord, Ost
+
+def read_osm(path):
+    """Straßen, Gewässer und benannte Orte aus einem OSM-Auszug, im Overpass-Format."""
+    import osmium
+    inbox = lambda g: BBOX[0] <= g["lat"] <= BBOX[2] and BBOX[1] <= g["lon"] <= BBOX[3]
+    out = []
+    for o in osmium.FileProcessor(str(path)).with_locations():
+        if not (o.is_node() or o.is_way()) or not len(o.tags):
+            continue
+        way_line = o.is_way() and ("highway" in o.tags or "waterway" in o.tags)
+        poi = "name" in o.tags and (any(k in o.tags for k in ("amenity", "historic", "leisure"))
+                                    or o.tags.get("railway") == "station" or o.tags.get("natural") == "peak")
+        if not (way_line or poi):
+            continue
+        tags = {t.k: t.v for t in o.tags}
+        if o.is_node():
+            g = {"lat": o.location.lat, "lon": o.location.lon}
+            if poi and inbox(g):
+                out.append({"tags": tags, **g})
+            continue
+        pts = [{"lat": n.location.lat, "lon": n.location.lon} for n in o.nodes if n.location.valid()]
+        if not any(map(inbox, pts)):
+            continue
+        if way_line:
+            out.append({"tags": tags, "geometry": pts})
+        else:
+            out.append({"tags": tags, "center": {k: sum(p[k] for p in pts) / len(pts) for k in ("lat", "lon")}})
+    return out
+
 def osm(raw):
-    cache = raw / "osm2.json"
+    cache = raw / "osm3.json"
     if not cache.exists():
-        corners = [(48.55, 9.40), (48.63, 9.50)]
-        bbox = f"{corners[0][0]},{corners[0][1]},{corners[1][0]},{corners[1][1]}"
-        q = f"""[out:json][timeout:180];(way[highway]({bbox});way[waterway]({bbox}););out geom;
-        (nwr[name][amenity]({bbox});nwr[name][historic]({bbox});nwr[name][railway=station]({bbox});
-        nwr[name][leisure]({bbox});nwr[name][natural=peak]({bbox}););out center;"""
-        mirrors = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
-                   "https://overpass.kumi.systems/api/interpreter"]
-        for i, url in enumerate(mirrors * 3):
-            try:
-                r = requests.post(url, data={"data": q}, headers={"User-Agent": "owen-3d hobby project"}, timeout=240)
-                r.raise_for_status()
-                r.json()
-                cache.write_bytes(r.content)
-                break
-            except (requests.RequestException, ValueError) as ex:
-                print("Karte: Versuch fehlgeschlagen:", url, ex, flush=True)
-                time.sleep(15)
+        pbf = raw / "region.osm.pbf"
+        try:
+            if not pbf.exists():
+                print("lade", PBF, flush=True)
+                with requests.get(PBF, stream=True, timeout=600, headers={"User-Agent": "owen-3d hobby project"}) as r:
+                    r.raise_for_status()
+                    tmp = raw / "region.part"
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_content(1 << 20):
+                            f.write(chunk)
+                    tmp.rename(pbf)
+            cache.write_text(json.dumps({"elements": read_osm(pbf)}))
+            pbf.unlink()  # nur den kleinen Ausschnitt im Cache behalten
+        except (requests.RequestException, RuntimeError) as ex:
+            print("Karte: Download fehlgeschlagen:", ex, flush=True)
     roads, water, places = [], [], []
     def local(lat, lon):
         x, y = to_utm(lat, lon)

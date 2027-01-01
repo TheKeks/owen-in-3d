@@ -4,3 +4,4 @@ requests
 lxml
 pillow
 mapbox_earcut
+osmium
