@@ -31,6 +31,7 @@ button{touch-action:manipulation}
 #go{padding:12px;border:0;border-radius:10px;background:#6a3df0;color:#fff;font-weight:600;font-size:16px}
 #go:disabled{background:#999}
 #menu{display:none}
+.more#help{width:100%}
 @media(pointer:coarse){#menu{display:block}#hud:not(.open) .more{display:none}#hud{max-width:160px}.keys{display:none}}
 @media(pointer:fine){.touch{display:none}}
 #stick,#updown{margin-bottom:env(safe-area-inset-bottom)}
@@ -58,6 +59,7 @@ button{touch-action:manipulation}
   <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
   <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>
   <p>Sammle die Teck-Taler und probier die Minispiele (Menü oben links oder lila Leuchtsäulen).</p>
+  <div id="best"></div>
   <button id="go" disabled>Owen lädt …</button>
 </div></div>
 <canvas id="map" class="box" width="340" height="340"></canvas>

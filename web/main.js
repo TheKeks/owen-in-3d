@@ -146,6 +146,42 @@ function ribbons(list, width, color, lift) {
 ribbons(map.roads, t => ({ primary: 8, secondary: 7, tertiary: 6, residential: 5 })[t] || 2.2, 0x777777, 0.35);
 ribbons(map.water, t => t === 'river' ? 7 : 2, 0x4a86b8, 0.25);
 
+// Teckbahn: Gleise aneinanderhängen und einen Zug darauf pendeln lassen
+let train = null;
+{ const rails = (map.rails || []).filter(r => !r.siding), len = p => p.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+  ribbons((map.rails || []).map(r => ({ p: r.p })), () => 2.6, 0x4a3f38, 0.45);
+  let line = [];
+  for (const r of rails) { // längste zusammenhängende Strecke suchen
+    let path = r.p.slice(); const used = new Set([r]);
+    for (let end = 0; end < 2; end++, path.reverse()) for (;;) {
+      const a = path[path.length - 1], next = rails.find(q => !used.has(q) && [q.p[0], q.p[q.p.length - 1]].some(e => Math.hypot(e[0] - a[0], e[1] - a[1]) < 3));
+      if (!next) break; used.add(next);
+      const pts = Math.hypot(next.p[0][0] - a[0], next.p[0][1] - a[1]) < 3 ? next.p : next.p.slice().reverse(); path.push(...pts.slice(1));
+    }
+    if (len(path) > len(line)) line = path;
+  }
+  if (len(line) > 200) {
+    const total = len(line), cars = [0, 1, 2].map(() => {
+      const g = new THREE.Group(), box = (w, h, d, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.y = y; g.add(m); };
+      box(3, 2.6, 16, 0xc8102e, 2); box(3.05, 0.8, 14.5, 0x1b2430, 2.5); box(2.6, 0.4, 15.5, 0xdddddd, 3.5); scene.add(g); return g; });
+    const at = s => { s = THREE.MathUtils.clamp(s, 0, total);
+      for (let i = 1; i < line.length; i++) { const [ax, an] = line[i - 1], [bx, bn] = line[i], d = Math.hypot(bx - ax, bn - an);
+        if (s <= d || i === line.length - 1) { const t = d ? s / d : 0; return [ax + (bx - ax) * t, -(an + (bn - an) * t), Math.atan2(bx - ax, -(bn - an))]; } s -= d; } };
+    let s = 60, dir = 1, wait = 0;
+    const station = map.places.find(p => p.n === 'Bahnhof Owen')?.p;
+    let stop = -1, near = 1e9;
+    if (station) for (let q = 0; q < total; q += 10) { const [x, z] = at(q), d = Math.hypot(x - station[0], -z - station[1]); if (d < near) { near = d; stop = q; } }
+    train = dt => {
+      if (wait > 0) wait -= dt; else {
+        const before = s; s += dir * 16 * dt;
+        if (stop >= 0 && near < 80 && (before - stop) * (s - stop) < 0) wait = 6;
+        if (s > total - 30 || s < 30) { dir = -dir; wait = 4; s = THREE.MathUtils.clamp(s, 30, total - 30); }
+      }
+      cars.forEach((c, i) => { const [x, z, a] = at(s + (i - 1) * 16.6); c.position.set(x, ground(x, z) + .3, z); c.rotation.y = a; });
+    };
+  }
+}
+
 // Kollision: Wandkanten in ein 1-m-Raster
 const solid = new Set(), key = (x, z) => Math.floor(x) * 10000 + Math.floor(-z);
 for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) {
@@ -212,7 +248,11 @@ if (start) { goto(...free(start.p, 6)); yaw = Math.atan2(3700 - pos.x, 1856 + po
 $('places').onchange = e => { const p = map.places[e.target.value]; if (p) goto(...p.p); e.target.blur(); };
 const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').firstChild.textContent = flying ? 'Laufen' : 'Fliegen'; };
 $('menu').onclick = () => $('hud').classList.toggle('open');
-$('help').onclick = () => $('intro').style.display = 'flex';
+$('help').onclick = () => {
+  const rows = games.games.map(g => { let t = 0; try { t = +localStorage.getItem('owen3d.' + g.id) || 0; } catch {} return t ? `<li>${g.name}: ${t} s</li>` : ''; }).join('');
+  $('best').innerHTML = rows ? `<b>Deine Bestzeiten</b><ul>${rows}</ul>` : '';
+  $('go').textContent = 'Weiter'; $('intro').style.display = 'flex';
+};
 $('fly').onclick = e => { toggleFly(); e.target.blur(); };
 
 // Töne (iOS braucht dafür einen Fingertipp, daher erst beim Start)
@@ -296,8 +336,39 @@ const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLo
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide }));
   flag.position.set(x + 7, y + 36, -n); scene.add(pole, flag);
   $('places').add(new Option('🏰 Burg Teck', 'teck'), 1);
+  $('places').add(new Option('🎬 Rundflug', 'tour'), 1);
 }
-$('places').onchange = e => { if (e.target.value === 'teck') { // Luftansicht auf die Burg
+// Segelflieger kreisen über der Teck
+const gliders = [0, 1, 2].map(i => {
+  const g = new THREE.Group(), white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 });
+  for (const [w, h, d, z, y] of [[18, .25, 1.4, 0, 0], [.9, .9, 8, 1, 0], [5, .2, .9, 5, 0], [.2, 1.8, .9, 5, .9]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), white); m.position.set(0, y, z); g.add(m); }
+  scene.add(g); return { g, r: 150 + i * 90, h: 110 + i * 45, a: i * 2.1 };
+});
+function glide(dt) {
+  const [x, n] = games.teck, y = ground(x, -n);
+  for (const o of gliders) { o.a += dt * 30 / o.r; o.g.position.set(x + Math.cos(o.a) * o.r, y + o.h + Math.sin(o.a * 2) * 8, -n + Math.sin(o.a) * o.r); o.g.rotation.set(0, Math.PI - o.a, -.3, 'YXZ'); }
+}
+// Rundflug: Kamera fliegt von allein, jede Eingabe beendet ihn
+let tour = null;
+function startTour() {
+  const [tx, tn] = games.teck, r = map.places.find(p => p.n === 'Rathaus')?.p || [2000, 1700];
+  const pts = [[r[0] - 450, r[1] - 250, 130], [r[0], r[1] - 180, 90], [r[0] + 200, r[1] + 250, 100], [(r[0] + tx) / 2, (r[1] + tn) / 2 + 150, 170], [tx - 200, tn + 120, 90], [tx + 60, tn + 220, 80], [tx + 230, tn - 40, 90], [tx - 80, tn - 200, 110], [r[0] + 300, r[1] - 300, 160], [r[0] - 450, r[1] - 250, 130]];
+  const path = new THREE.CatmullRomCurve3(pts.map(([x, n, h]) => new THREE.Vector3(x, ground(x, -n) + h, -n)));
+  if (!flying) toggleFly();
+  tour = { t: 0, path };
+}
+function tourStep(dt) {
+  tour.t += dt / 75;
+  if (tour.t >= 1) return endTour();
+  const p = tour.path.getPointAt(tour.t), [tx, tn] = games.teck, r = map.places.find(q => q.n === 'Rathaus')?.p || [2000, 1700];
+  const w = THREE.MathUtils.smoothstep(tour.t, .2, .38) * (1 - THREE.MathUtils.smoothstep(tour.t, .78, .92)); // erst Städtle, dann Teck, dann zurück
+  const x = r[0] + (tx - r[0]) * w, z = -(r[1] + (tn - r[1]) * w);
+  pos.set(p.x, 0, p.z); alt = p.y - ground(p.x, p.z);
+  yaw = Math.atan2(x - p.x, -(z - p.z)); pitch = Math.atan2(p.y - ground(x, z) - 15, Math.hypot(x - p.x, z - p.z));
+}
+function endTour() { tour = null; alt = Math.max(alt, 40); }
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => { if (tour) endTour(); });
+$('places').onchange = e => { if (tour) endTour(); if (e.target.value === 'tour') startTour(); else if (e.target.value === 'teck') { // Luftansicht auf die Burg
     const [x, n] = games.teck; const from = [x - 190, n - 110]; player.set(from, { flying: true, alt: ground(x, -n) - ground(from[0], -from[1]) + 75, face: games.teck }); pitch = 0.28;
   } else { const p = map.places[e.target.value]; if (p) visit(p.p); } e.target.value = ''; e.target.blur(); };
 if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
@@ -329,6 +400,8 @@ renderer.setAnimationLoop(now => {
   camera.position.set(pos.x, ground(pos.x, pos.z) + (flying ? alt : 1.7), pos.z);
   camera.rotation.set(flying && !pitch ? -0.35 : -pitch, -yaw, 0, 'YXZ');
   player.y = camera.position.y;
+  if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
+  train?.(dt); glide(dt);
   const goal = games.update(dt);
   if (goal?.alt != null && flying && !keys.Space && !keys.KeyC) { // Flughilfe: Höhe sanft zum nächsten Ring
     alt += THREE.MathUtils.clamp(goal.alt - (ground(pos.x, pos.z) + alt), -40 * dt, 40 * dt);

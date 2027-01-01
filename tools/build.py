@@ -177,7 +177,7 @@ def read_osm(path):
     for o in osmium.FileProcessor(str(path)).with_locations():
         if not (o.is_node() or o.is_way()) or not len(o.tags):
             continue
-        way_line = o.is_way() and ("highway" in o.tags or "waterway" in o.tags)
+        way_line = o.is_way() and ("highway" in o.tags or "waterway" in o.tags or o.tags.get("railway") == "rail")
         poi = "name" in o.tags and (any(k in o.tags for k in ("amenity", "historic", "leisure"))
                                     or o.tags.get("railway") == "station" or o.tags.get("natural") == "peak")
         if not (way_line or poi):
@@ -198,7 +198,7 @@ def read_osm(path):
     return out
 
 def osm(raw):
-    cache = raw / "osm3.json"
+    cache = raw / "osm4.json"
     if not cache.exists():
         pbf = raw / "region.osm.pbf"
         try:
@@ -215,7 +215,7 @@ def osm(raw):
             pbf.unlink()  # nur den kleinen Ausschnitt im Cache behalten
         except (requests.RequestException, RuntimeError) as ex:
             print("Karte: Download fehlgeschlagen:", ex, flush=True)
-    roads, water, places = [], [], []
+    roads, water, places, rails = [], [], [], []
     def local(lat, lon):
         x, y = to_utm(lat, lon)
         return [round(x - E0, 1), round(y - N0, 1)]
@@ -232,6 +232,10 @@ def osm(raw):
             pts = [local(g["lat"], g["lon"]) for g in el["geometry"]]
             if any(map(inside, pts)):
                 (water if "waterway" in t else roads).append({"p": pts, "t": t.get("highway") or t.get("waterway"), "n": t.get("name")})
+        elif "geometry" in el and t.get("railway") == "rail":
+            pts = [local(g["lat"], g["lon"]) for g in el["geometry"]]
+            if any(map(inside, pts)):
+                rails.append({"p": pts, "siding": "service" in t})
         elif "name" in t:
             c = el.get("center") or el
             if "lat" in c:
@@ -241,7 +245,7 @@ def osm(raw):
                     places.append({"n": t["name"], "p": p, "r": rank})
     key = re.compile(r"teck|rathaus|marienkirche|bahnhof|^owen$", re.I)
     places.sort(key=lambda q: (not key.search(q["n"]), q["r"], q["n"]))
-    return {"roads": roads, "water": water, "places": places[:40]}
+    return {"roads": roads, "water": water, "rails": rails, "places": places[:40]}
 
 def main():
     ap = argparse.ArgumentParser()
