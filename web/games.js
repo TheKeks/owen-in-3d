@@ -1,5 +1,5 @@
 // Minispiele. Jedes Spiel hat einen Startpunkt (Leuchtsäule) und läuft über api.
-export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal, free }) {
+export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal, free, sound, daylight }) {
   const $ = id => document.getElementById(id);
   const find = (re, fallback) => map.places.find(p => re.test(p.n))?.p || fallback;
   const teck = find(/burg(ruine)? teck|^teck$/i, toLocal(48.5878, 9.4683));
@@ -33,7 +33,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
     let i = 0;
     return () => {
       const m = marks[i];
-      if (dist(m, ring) < (ring ? radius : radius + 1)) { m.visible = false; i++; if (marks[i + 1]) marks[i + 1].visible = true; if (marks[i]) marks[i].visible = true; }
+      if (dist(m, ring) < (ring ? radius : radius + 1)) { m.visible = false; i++; sound(784); if (marks[i + 1]) marks[i + 1].visible = true; if (marks[i]) marks[i].visible = true; }
       return { text: `${i}/${marks.length}`, done: i === marks.length, target: marks[i] };
     };
   }
@@ -47,8 +47,8 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
     { id: 'gleiten', name: 'Segelflug von der Teck', at: teck, help: 'Flieg durch alle Ringe bis ins Städtle. Leertaste/▲ steigt, C/▼ sinkt.', limit: 120,
       start() {
         const drop = ground(teck[0], -teck[1]) - ground(rathaus[0], -rathaus[1]) + 60;
-        player.set(teck, { flying: true, alt: 60, face: rathaus });
         const pts = line(teck, rathaus, 8, 120);
+        player.set(teck, { flying: true, alt: 60, face: pts[0] });
         return course(pts, { ring: true, radius: 14, height: i => { const t = (i + 1) / 8, [x, n] = pts[i]; return Math.max(25, ground(teck[0], -teck[1]) + 60 - drop * t - ground(x, -n)); } });
       } },
     { id: 'downhill', name: 'Teck-Downhill', at: [clamp(teck[0] - 60), clamp(teck[1] - 30)], help: 'Mit dem Rad runter! Bergab wirst du schneller.', limit: 180,
@@ -57,7 +57,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
     { id: 'aepfel', name: 'Streuobst-Ernte', at: [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)], help: '20 Äpfel einsammeln, 60 Sekunden.', limit: 60,
       start() { const c = [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)];
         const apples = Array.from({ length: 20 }, () => ball(0xd8232a, ...free(rnd(c, 45), 1), 1.2, .6)); let n = 0;
-        return () => { for (const a of apples) if (a.visible && dist(a) < 2.2) { a.visible = false; n++; }
+        return () => { for (const a of apples) if (a.visible && dist(a) < 2.2) { a.visible = false; n++; sound(660 + n * 20); }
           return { text: `${n}/20`, done: n === 20, target: apples.find(a => a.visible) }; }; } },
     { id: 'bahn', name: 'Die Teckbahn erwischen', at: rathaus, help: 'Vom Rathaus zum Bahnhof, bevor der Zug abfährt. Shift oder Joystick ganz durchdrücken = rennen!', limit: 90,
       start() { player.set(rathaus, { face: bahnhof }); return course([bahnhof], { radius: 10 }); } },
@@ -67,10 +67,9 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         const [px, pn] = free([kirche[0] + 30, kirche[1]], 12);
         const pads = cols.map((c, i) => add(new THREE.CylinderGeometry(3, 3, .6, 24), c, px - 4.5 + (i % 2) * 9, pn - 4.5 + (i >> 1) * 9, .6));
         player.set([px, pn - 11], { face: [px, pn] });
-        let seq = [rand()], show = 0, step = 0, on = -1, ctx;
+        let seq = [rand()], show = 0, step = 0, on = -1;
         function rand() { return Math.random() * 4 | 0; }
-        const beep = i => { try { ctx ||= new AudioContext(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = [330, 392, 494, 587][i];
-          g.gain.setValueAtTime(.2, ctx.currentTime); g.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .6); o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .6); } catch {} };
+        const beep = i => sound([330, 392, 494, 587][i]);
         let t = 0, last = -1;
         return dt => {
           t += dt;
@@ -90,8 +89,34 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
       start() { player.set(bahnhof, { flying: true, alt: 45, face: rathaus });
         const cols = [0xe53935, 0x8e24aa, 0x1e88e5, 0xfdd835];
         const b = Array.from({ length: 12 }, (_, i) => ball(cols[i % 4], ...rnd(rathaus, 220), 25 + Math.random() * 45, 4)); let n = 0;
-        return () => { for (const a of b) if (a.visible && dist(a, true) < 8) { a.visible = false; n++; }
+        return () => { for (const a of b) if (a.visible && dist(a, true) < 8) { a.visible = false; n++; sound(880 + n * 30); }
           return { text: `${n}/12`, done: n === 12, target: b.find(a => a.visible) }; }; } },
+    { id: 'post', name: 'Zeitungsbote', at: [kirche[0] - 60, kirche[1] + 60], help: 'Mit dem Rad 8 Zeitungen ausfahren. Reihenfolge egal!', limit: 150,
+      start() { player.set([kirche[0] - 60, kirche[1] + 60], { face: rathaus, bike: true });
+        const boxes = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * Math.PI * 2 + Math.random() * .5, r = 70 + Math.random() * 160;
+          const [x, n] = onWay([clamp(rathaus[0] + Math.cos(a) * r), clamp(rathaus[1] + Math.sin(a) * r)]);
+          const m = add(new THREE.BoxGeometry(1.6, 1.2, 1), 0xffd21f, x, n, 1.6); add(new THREE.CylinderGeometry(.3, .3, 30, 6), 0xffd21f, x, n, 17, { transparent: true, opacity: .45 }).userData.box = m; return m; });
+        const poles = group.children.filter(c => c.userData.box); let n = 0;
+        return () => { for (const m of boxes) if (m.visible && dist(m) < 5) { m.visible = false; poles.find(q => q.userData.box === m).visible = false; n++; sound(587, 880); }
+          const open = boxes.filter(m => m.visible).sort((a, b) => dist(a) - dist(b));
+          return { text: `${n}/8`, done: n === 8, target: open[0] }; }; } },
+    { id: 'nacht', name: 'Nachtwächter', at: [rathaus[0] + 40, rathaus[1] + 40], help: 'Es wird Nacht! Zünde alle 10 Laternen an.', limit: 150,
+      start() { daylight(19.6); player.set(rathaus, { face: kirche });
+        const lamps = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * Math.PI * 2, r = 40 + Math.random() * 110;
+          const [x, n] = onWay([clamp(rathaus[0] + Math.cos(a) * r), clamp(rathaus[1] + Math.sin(a) * r)]);
+          add(new THREE.CylinderGeometry(.15, .15, 3.5, 6), 0x333333, x, n, 1.75);
+          const m = ball(0x554400, x, n, 3.8, .55); add(new THREE.CylinderGeometry(.2, .2, 22, 6), 0x8888ff, x, n, 15, { transparent: true, opacity: .3 }).userData.lamp = m; return m; });
+        const poles = group.children.filter(c => c.userData.lamp); let n = 0;
+        return () => { for (const m of lamps) if (!m.userData.on && dist(m) < 4) { m.userData.on = true; m.material.color.set(0xffe27a); m.material.emissive.set(0xffc940); m.material.emissiveIntensity = 1.5; m.scale.setScalar(1.8); poles.find(q => q.userData.lamp === m).visible = false; n++; sound(440 + n * 40); }
+          const open = lamps.filter(m => !m.userData.on).sort((a, b) => dist(a) - dist(b));
+          return { text: `${n}/10`, done: n === 10, target: open[0] }; }; } },
+    { id: 'raten', name: 'Wo in Owen bin ich?', at: [bahnhof[0] + 40, bahnhof[1] + 30], help: 'Du landest irgendwo. Schau dich um und tippe die Stelle auf der Karte an. 5 Runden.', limit: 300,
+      start() { let round = 0, score = 0, spot, last = '';
+        const next = () => { round++; spot = onWay(rnd(rathaus, 350), 150); player.set(spot, { face: rathaus }); };
+        next();
+        const tick = () => ({ text: `Runde ${Math.min(round, 5)}/5 · ${score} Punkte · Karte antippen!${last}`, done: round > 5, result: `${score} von 500 Punkten` });
+        tick.guess = (x, n) => { const d = Math.round(Math.hypot(x - spot[0], n - spot[1])), p = Math.max(0, Math.round(100 - d / 4)); score += p; last = ` Letzte: ${d} m daneben (+${p})`; sound(p > 60 ? 880 : 330); if (round >= 5) round = 6; else next(); };
+        return tick; } },
   ];
 
   // Startpunkte ins Freie legen
@@ -101,33 +126,42 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   const beams = games.map(g => { const [x, n] = g.at; const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 60, 12, 1, true),
     new THREE.MeshBasicMaterial({ color: 0x8e5cff, transparent: true, opacity: .35, depthWrite: false })); m.position.set(x, ground(x, -n) + 30, -n); scene.add(m); return m; });
 
-  let active = null, near = null;
+  let active = null, near = null, hold = 0;
   const best = id => { try { return +localStorage.getItem('owen3d.' + id) || 0; } catch { return 0; } };
   const save = (id, t) => { try { if (!best(id) || t < best(id)) localStorage.setItem('owen3d.' + id, t); } catch {} };
-  const panel = $('game'), btn = $('gamebtn'), info = $('gameinfo');
-  function stop(msg) { group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.textContent = 'Start'; panel.hidden = !msg; if (msg) setTimeout(() => { if (!active) info.textContent = ''; }, 5000); }
-  function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.textContent = 'Abbrechen'; }
+  const hint = $('hint'), panel = $('game'), btn = $('gamebtn'), info = $('gameinfo');
+  function stop(msg) { if (active?.g.id === 'nacht') daylight(14); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + 5000 : 0; } // Ergebnis kurz stehen lassen
+  function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.hidden = false; btn.textContent = 'Abbrechen'; }
   btn.onclick = () => { if (active) stop('Abgebrochen.'); else if (near) begin(near); btn.blur(); };
   for (const [i, g] of games.entries()) $('games').add(new Option(g.name, i));
   $('games').onchange = e => { const g = games[e.target.value]; if (g) { stop(); goto(...g.at); near = g; } e.target.value = ''; e.target.blur(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && active) stop('Abgebrochen.'); if (e.code === 'KeyE' && !active && near) begin(near); });
 
-  return {
+  const api = {
     teck, games,
+    get hideMe() { return !!active?.tick.guess; },
+    mapClick(x, n) { if (!active?.tick.guess) return false; active.tick.guess(x, n); return true; },
     update(dt) {
       if (active) {
         active.time += dt;
         const { g } = active, r = active.tick(dt), left = g.limit - active.time;
-        if (r.done) { const t = +active.time.toFixed(1); save(g.id, t); stop(`🏆 ${g.name}: ${t} s (Bestzeit ${best(g.id) || t} s)`); return; }
-        if (left <= 0) { stop(`⏱️ Zeit um bei „${g.name}“.`); return; }
+        if (r.done) { sound(523, 659, 784, 1047);
+          if (r.result) { stop(`🏆 ${g.name}: ${r.result}`); return; }
+          const t = +active.time.toFixed(1); save(g.id, t); stop(`🏆 ${g.name}: ${t} s (Bestzeit ${best(g.id) || t} s)`); return; }
+        if (left <= 0) { sound(330, 247, 196); stop(`⏱️ Zeit um bei „${g.name}“.`); return; }
         const way = r.target ? ` · ${Math.round(Math.hypot(r.target.position.x - player.x, r.target.position.z - player.z))} m` : '';
         info.textContent = `${g.name}: ${r.text} · ${Math.ceil(left)} s${way}`;
-        return;
+        const m = r.target; api.target = m; // Pfeil zum nächsten Ziel
+        hint.textContent = m ? '⬆' : '';
+        if (m) hint.style.transform = `rotate(${Math.atan2(m.position.x - player.x, -(m.position.z - player.z)) - player.yaw}rad)`;
+        return { alt: g.id === 'gleiten' && m ? m.position.y : null };
       }
+      if (Date.now() < hold) return;
       near = games.find(g => Math.hypot(g.at[0] - player.x, -g.at[1] - player.z) < 12) || null;
       beams.forEach(b => b.visible = Math.hypot(b.position.x - player.x, b.position.z - player.z) > 8);
       if (near) { panel.hidden = false; btn.hidden = false; btn.textContent = matchMedia('(pointer: coarse)').matches ? 'Start' : 'Start (E)'; info.textContent = `${near.name}: ${near.help}${best(near.id) ? ` Bestzeit ${best(near.id)} s` : ''}`; }
-      else if (!info.textContent.match(/^[🏆⏱A]/u)) panel.hidden = true;
+      else panel.hidden = true;
     },
   };
+  return api;
 }

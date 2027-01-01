@@ -17,10 +17,22 @@ canvas{display:block}
 @media(max-width:600px){#hud{max-width:170px}}
 #game{bottom:28px;left:50%;transform:translateX(-50%);width:min(340px,60vw);text-align:center}
 @media(pointer:coarse){#game{left:auto;right:8px;transform:none;width:min(240px,55vw)}}
-#updown{position:fixed;right:16px;bottom:80px;display:none;flex-direction:column;gap:12px}
+#updown{position:fixed;right:16px;bottom:190px;display:none;flex-direction:column;gap:12px}
 #updown button{width:56px;height:56px;border-radius:50%;border:0;background:#fffc;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none}
 @media(pointer:coarse){body.flying #updown{display:flex}}
 button,select,input{font:inherit;width:100%}
+button{touch-action:manipulation}
+#intro{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;background:#0b1d33cc;padding:16px}
+#intro>div{background:#fff;border-radius:16px;padding:18px 20px;max-width:360px;max-height:90vh;overflow:auto;touch-action:pan-y}
+#intro h1{margin:0 0 6px;font-size:24px}#intro ul{padding-left:18px;margin:8px 0}
+#go{padding:12px;border:0;border-radius:10px;background:#6a3df0;color:#fff;font-weight:600;font-size:16px}
+#go:disabled{background:#999}
+#menu{display:none}
+@media(pointer:coarse){#menu{display:block}#hud:not(.open) .more{display:none}#hud{max-width:160px}.keys{display:none}}
+@media(pointer:fine){.touch{display:none}}
+#stick,#updown{margin-bottom:env(safe-area-inset-bottom)}
+#hint{font-size:20px;display:inline-block;line-height:1}
+#map.big{width:min(92vw,80vh);height:min(92vw,80vh);right:4vw;top:8vh;z-index:5}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -29,11 +41,21 @@ button,select,input{font:inherit;width:100%}
   <b id="title">Owen lädt …</b>
   <select id="places"><option value="">Springe zu …</option></select>
   <select id="games"><option value="">Minispiele …</option></select>
-  <button id="fly">Fliegen (F)</button>
-  <label>Uhrzeit <input id="time" type="range" min="5" max="22" step="0.25" value="14"></label>
+  <button id="fly">Fliegen<span class="keys"> (F)</span></button>
+  <label class="more">Uhrzeit <input id="time" type="range" min="5" max="22" step="0.25" value="14"></label>
   <span id="coins"></span>
+  <button id="menu">⚙️ Mehr</button>
+  <button class="more" id="help">❓ Hilfe</button>
 </div>
-<div id="game" class="box" hidden><div id="gameinfo"></div><button id="gamebtn">Start</button></div>
+<div id="game" class="box" hidden><span id="hint"></span><div id="gameinfo"></div><button id="gamebtn">Start</button></div>
+<div id="intro"><div>
+  <h1>Owen in 3D</h1>
+  <p>Das Städtle und die Teck zum Rumlaufen, Fliegen und Zocken.</p>
+  <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
+  <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>
+  <p>Sammle die Teck-Taler und probier die Minispiele (Menü oben links oder lila Leuchtsäulen).</p>
+  <button id="go" disabled>Owen lädt …</button>
+</div></div>
 <canvas id="map" class="box" width="340" height="340"></canvas>
 <div id="stick"><div id="knob"></div></div>
 <div id="updown"><button id="up" aria-label="Steigen">▲</button><button id="down" aria-label="Sinken">▼</button></div>

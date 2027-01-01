@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { initGames } from './games.js';
 const $ = id => document.getElementById(id);
+let loaded = 0;
 const get = async (f, type) => {
   const r = await fetch('data/' + f);
   if (!r.ok) throw new Error(f + ' fehlt');
-  return type === 'json' ? r.json() : new Float32Array(await r.arrayBuffer());
+  const d = type === 'json' ? await r.json() : new Float32Array(await r.arrayBuffer());
+  $('go').textContent = `Owen lädt … ${++loaded}/6`;
+  return d;
 };
 let meta, H, walls, roofs, trees, map;
 try {
   [meta, H, walls, roofs, trees, map] = await Promise.all([get('meta.json', 'json'), get('terrain.bin'),
     get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
-} catch (e) { $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
+} catch (e) { $('go').textContent = $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
 const S = meta.size;
 const mobile = matchMedia('(pointer: coarse)').matches;
 let N = meta.n, STEP = meta.step;
@@ -132,6 +135,7 @@ function toLocal(lat, lon) { // Näherung um Owen, auf wenige Meter genau
 }
 const player = {
   bike: false, y: 0,
+  get yaw() { return yaw; },
   get x() { return pos.x; }, get z() { return pos.z; },
   set([x, n], { flying: f = false, alt: a = 120, face, bike = false } = {}) {
     goto(x, n); if (f !== flying) toggleFly(); alt = a; pitch = 0; speed = 0; this.bike = bike;
@@ -166,8 +170,19 @@ for (const [i, p] of map.places.entries()) $('places').add(new Option(p.n, i));
 const start = map.places.find(p => /^rathaus/i.test(p.n)) || map.places.find(p => /marienkirche/i.test(p.n)) || map.places[0];
 if (start) { goto(...free(start.p, 6)); yaw = Math.atan2(3700 - pos.x, 1856 + pos.z); }
 $('places').onchange = e => { const p = map.places[e.target.value]; if (p) goto(...p.p); e.target.blur(); };
-const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').textContent = flying ? 'Laufen (F)' : 'Fliegen (F)'; };
+const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').firstChild.textContent = flying ? 'Laufen' : 'Fliegen'; };
+$('menu').onclick = () => $('hud').classList.toggle('open');
+$('help').onclick = () => $('intro').style.display = 'flex';
 $('fly').onclick = e => { toggleFly(); e.target.blur(); };
+
+// Töne (iOS braucht dafür einen Fingertipp, daher erst beim Start)
+let audio;
+function sound(...freqs) {
+  try { audio ||= new AudioContext(); audio.resume();
+    freqs.forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .12; o.frequency.value = f;
+      g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .45); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .45); });
+  } catch {}
+}
 
 // Taler sammeln
 const coins = map.places.slice(0, 10).map(p => {
@@ -223,9 +238,14 @@ base.width = base.height = 340;
   for (let i = 0; i < roofs.length; i += 9) c.fillRect(roofs[i] * k - .5, 340 + roofs[i + 2] * k - .5, 1.6, 1.6);
   for (const [list, col] of [[map.roads, '#888'], [map.water, '#4a86b8']]) { c.strokeStyle = col;
     for (const w of list) { c.beginPath(); w.p.forEach(([x, n], i) => c[i ? 'lineTo' : 'moveTo'](x * k, 340 - n * k)); c.stroke(); } } }
-$('map').onclick = e => { const r = e.target.getBoundingClientRect(); goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
+$('map').onclick = e => {
+  const big = $('map').classList;
+  if (!big.contains('big')) return big.add('big'); // erst vergrößern, dann Ziel wählen
+  big.remove('big');
+  const r = e.target.getBoundingClientRect(); if (games.mapClick((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S)) return;
+  goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
 
-const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free });
+const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => { $('time').value = t; daylight(t); } });
 { // Burg Teck: Fahne und Sprungziel
   const [x, n] = games.teck, y = ground(x, -n);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
@@ -241,6 +261,9 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
   const [x, n] = start.p; player.set([x - 220, n - 60], { flying: true, alt: 90, face: games.teck }); pitch = 0.3;
 }
 $('title').textContent = 'Owen in 3D';
+$('go').disabled = false; $('go').textContent = 'Los geht’s';
+$('go').onclick = () => { $('intro').style.display = 'none'; sound(523, 784); };
+if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -262,15 +285,19 @@ renderer.setAnimationLoop(now => {
   camera.position.set(pos.x, ground(pos.x, pos.z) + (flying ? alt : 1.7), pos.z);
   camera.rotation.set(flying && !pitch ? -0.35 : -pitch, -yaw, 0, 'YXZ');
   player.y = camera.position.y;
-  games.update(dt);
+  const goal = games.update(dt);
+  if (goal?.alt != null && flying && !keys.Space && !keys.KeyC) { // Flughilfe: Höhe sanft zum nächsten Ring
+    alt += THREE.MathUtils.clamp(goal.alt - (ground(pos.x, pos.z) + alt), -40 * dt, 40 * dt);
+    alt = Math.max(10, alt);
+  }
   for (const c of coins) {
     c.rotation.z += dt * 2;
-    if (c.visible && Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 3 && !flying) { c.visible = false; got++; showCoins(); }
+    if (c.visible && Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 3 && !flying) { c.visible = false; got++; sound(988, 1319); showCoins(); }
   }
   const k = 340 / S, px = pos.x * k, py = 340 + pos.z * k;
   mm.drawImage(base, 0, 0); mm.fillStyle = '#ffc31f';
   for (const c of coins) if (c.visible) mm.fillRect(c.position.x * k - 3, 340 + c.position.z * k - 3, 6, 6);
-  mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.fillStyle = '#d22';
+  mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#d22';
   mm.beginPath(); mm.moveTo(0, -10); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.fill(); mm.restore();
   renderer.render(scene, camera);
 });
