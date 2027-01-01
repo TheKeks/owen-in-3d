@@ -52,8 +52,8 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         return course(pts, { ring: true, radius: 14, height: i => { const t = (i + 1) / 8, [x, n] = pts[i]; return Math.max(25, ground(teck[0], -teck[1]) + 95 - drop * t - ground(x, -n)); } });
       } },
     { id: 'downhill', name: 'Teck-Downhill', at: [clamp(teck[0] - 60), clamp(teck[1] - 30)], help: 'Mit dem Rad runter! Bergab wirst du schneller.', limit: 180,
-      start() { const from = [clamp(teck[0] - 60), clamp(teck[1] - 30)]; player.set(from, { face: kirche, bike: true });
-        return course(line(from, kirche, 9, 90), { radius: 7 }); } },
+      start() { const from = [clamp(teck[0] - 60), clamp(teck[1] - 30)]; player.set(from, { face: rathaus, bike: true });
+        return course(line(from, rathaus, 9, 90), { radius: 7 }); } },
     { id: 'aepfel', name: 'Streuobst-Ernte', at: [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)], help: '20 Äpfel einsammeln, 60 Sekunden.', limit: 60,
       start() { const c = [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)];
         player.set(c, { face: teck });
@@ -146,7 +146,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   addEventListener('keydown', e => { if (e.code === 'Escape' && active) stop('Abgebrochen.'); if (e.code === 'KeyE' && !active && near) begin(near); });
 
   const api = {
-    teck, games,
+    teck, games, group,
     get hideMe() { return !!active?.tick.guess; },
     mapClick(x, n) { if (!active?.tick.guess) return false; active.tick.guess(x, n); return true; },
     update(dt) {

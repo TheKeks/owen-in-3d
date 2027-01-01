@@ -306,7 +306,7 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
 $('title').textContent = 'Owen in 3D';
 $('go').disabled = false; $('go').textContent = 'Los geht’s';
 $('go').onclick = () => { $('intro').style.display = 'none'; sound(523, 784); };
-if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound };
+if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
