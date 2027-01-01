@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#6a3df0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta property="og:title" content="Owen in 3D"><meta property="og:description" content="Das Städtle und die Burg Teck zum Rumlaufen, Fliegen und Zocken.">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <title>Owen in 3D</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#9cc3e6;font:14px system-ui,sans-serif;color:#222;touch-action:none}
@@ -32,6 +35,7 @@ button{touch-action:manipulation}
 @media(pointer:fine){.touch{display:none}}
 #stick,#updown{margin-bottom:env(safe-area-inset-bottom)}
 #hint{font-size:20px;display:inline-block;line-height:1}
+@media(orientation:landscape) and (max-height:500px){#hud{gap:3px;padding:6px}#hud b{display:none}#updown{bottom:40px;right:270px}#map{width:100px;height:100px}#credit{font-size:9px}#intro h1{font-size:19px}}
 #map.big{width:min(92vw,80vh);height:min(92vw,80vh);right:4vw;top:8vh;z-index:5}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
@@ -47,7 +51,7 @@ button{touch-action:manipulation}
   <button id="menu">⚙️ Mehr</button>
   <button class="more" id="help">❓ Hilfe</button>
 </div>
-<div id="game" class="box" hidden><span id="hint"></span><div id="gameinfo"></div><button id="gamebtn">Start</button></div>
+<div id="game" class="box" hidden><span id="hint"></span><div id="gameinfo"></div><button id="gamebtn">Start</button><button id="share" hidden>📤 Ergebnis teilen</button></div>
 <div id="intro"><div>
   <h1>Owen in 3D</h1>
   <p>Das Städtle und die Teck zum Rumlaufen, Fliegen und Zocken.</p>

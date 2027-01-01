@@ -311,7 +311,8 @@ let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
-  const s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+  let s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
+  if (player.bike && !flying) { yaw += s * dt * 1.8; s = 0; } // auf dem Rad lenkt der Steuerkreis
   yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2;
   let v = (flying ? 60 : keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.97 ? 14 : 5) * dt; // Joystick ganz durchdrücken = rennen
   if (player.bike && !flying) { // Rad: bergab schneller

@@ -4,6 +4,8 @@ Begehbares 3D-Modell von Owen (Teck) aus offenen Geodaten, mit Burg Teck und Min
 
 Spielen: https://thekeks.github.io/owen-in-3d/
 
+Minispiele: Segelflug von der Teck, Teck-Downhill, Streuobst-Ernte, Die Teckbahn erwischen, Glocken-Memory, Ballonjagd, Zeitungsbote, Nachtwächter und „Wo in Owen bin ich?“.
+
 ## Starten
 1. GitHub → Actions → „Owen bauen“ (lädt die Daten und schreibt sie nach `web/data/`).
 2. Repo holen und `python3 -m http.server -d web 8000` ausführen, dann http://localhost:8000 öffnen.

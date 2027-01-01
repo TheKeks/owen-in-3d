@@ -46,16 +46,17 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   const games = [
     { id: 'gleiten', name: 'Segelflug von der Teck', at: teck, help: 'Flieg durch alle Ringe bis ins Städtle. Leertaste/▲ steigt, C/▼ sinkt.', limit: 120,
       start() {
-        const drop = ground(teck[0], -teck[1]) - ground(rathaus[0], -rathaus[1]) + 60;
+        const drop = ground(teck[0], -teck[1]) - ground(rathaus[0], -rathaus[1]) + 95;
         const pts = line(teck, rathaus, 8, 120);
-        player.set(teck, { flying: true, alt: 60, face: pts[0] });
-        return course(pts, { ring: true, radius: 14, height: i => { const t = (i + 1) / 8, [x, n] = pts[i]; return Math.max(25, ground(teck[0], -teck[1]) + 60 - drop * t - ground(x, -n)); } });
+        player.set(teck, { flying: true, alt: 95, face: pts[0] });
+        return course(pts, { ring: true, radius: 14, height: i => { const t = (i + 1) / 8, [x, n] = pts[i]; return Math.max(25, ground(teck[0], -teck[1]) + 95 - drop * t - ground(x, -n)); } });
       } },
     { id: 'downhill', name: 'Teck-Downhill', at: [clamp(teck[0] - 60), clamp(teck[1] - 30)], help: 'Mit dem Rad runter! Bergab wirst du schneller.', limit: 180,
       start() { const from = [clamp(teck[0] - 60), clamp(teck[1] - 30)]; player.set(from, { face: kirche, bike: true });
         return course(line(from, kirche, 9, 90), { radius: 7 }); } },
     { id: 'aepfel', name: 'Streuobst-Ernte', at: [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)], help: '20 Äpfel einsammeln, 60 Sekunden.', limit: 60,
       start() { const c = [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)];
+        player.set(c, { face: teck });
         const apples = Array.from({ length: 20 }, () => ball(0xd8232a, ...free(rnd(c, 45), 1), 1.2, .6)); let n = 0;
         return () => { for (const a of apples) if (a.visible && dist(a) < 2.2) { a.visible = false; n++; sound(660 + n * 20); }
           return { text: `${n}/20`, done: n === 20, target: apples.find(a => a.visible) }; }; } },
@@ -129,9 +130,16 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   let active = null, near = null, hold = 0;
   const best = id => { try { return +localStorage.getItem('owen3d.' + id) || 0; } catch { return 0; } };
   const save = (id, t) => { try { if (!best(id) || t < best(id)) localStorage.setItem('owen3d.' + id, t); } catch {} };
-  const hint = $('hint'), panel = $('game'), btn = $('gamebtn'), info = $('gameinfo');
-  function stop(msg) { if (active?.g.id === 'nacht') daylight(14); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + 5000 : 0; } // Ergebnis kurz stehen lassen
-  function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.hidden = false; btn.textContent = 'Abbrechen'; }
+  const share = $('share'), hint = $('hint'), panel = $('game'), btn = $('gamebtn'), info = $('gameinfo');
+  function stop(msg) {
+    share.hidden = !msg?.startsWith('🏆');
+    if (msg?.startsWith('🏆')) share.onclick = () => {
+      const text = `${msg.slice(3)} – schaffst du das auch? ${location.origin}${location.pathname}`;
+      if (navigator.share) navigator.share({ text }).catch(() => {});
+      else navigator.clipboard?.writeText(text).then(() => share.textContent = '✓ Kopiert');
+    };
+    share.textContent = '📤 Ergebnis teilen'; if (active?.g.id === 'nacht') daylight(14); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + (msg.startsWith('🏆') ? 12000 : 5000) : 0; } // Ergebnis kurz stehen lassen
+  function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.hidden = false; share.hidden = true; btn.textContent = 'Abbrechen'; }
   btn.onclick = () => { if (active) stop('Abgebrochen.'); else if (near) begin(near); btn.blur(); };
   for (const [i, g] of games.entries()) $('games').add(new Option(g.name, i));
   $('games').onchange = e => { const g = games[e.target.value]; if (g) { stop(); goto(...g.at); near = g; } e.target.value = ''; e.target.blur(); };
@@ -157,6 +165,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         return { alt: g.id === 'gleiten' && m ? m.position.y : null };
       }
       if (Date.now() < hold) return;
+      share.hidden = true;
       near = games.find(g => Math.hypot(g.at[0] - player.x, -g.at[1] - player.z) < 12) || null;
       beams.forEach(b => b.visible = Math.hypot(b.position.x - player.x, b.position.z - player.z) > 8);
       if (near) { panel.hidden = false; btn.hidden = false; btn.textContent = matchMedia('(pointer: coarse)').matches ? 'Start' : 'Start (E)'; info.textContent = `${near.name}: ${near.help}${best(near.id) ? ` Bestzeit ${best(near.id)} s` : ''}`; }
