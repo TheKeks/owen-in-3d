@@ -171,6 +171,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   const api = {
     teck, games, group,
     get hideMe() { return !!active?.tick.guess; },
+    get racing() { return active?.g.id === 'downhill'; },
     respawn() { return active?.tick.respawn?.(); },
     mapClick(x, n) { if (!active?.tick.guess) return false; active.tick.guess(x, n); return true; },
     update(dt) {

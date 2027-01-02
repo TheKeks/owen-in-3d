@@ -40,6 +40,8 @@ export function createSky({ THREE, scene, camera, sun, amb, glow, clouds, info }
   }
   load(); setInterval(apply, 30000); setInterval(load, 900000); apply();
   return {
+    get hour() { return manual ?? berlin(); },
+    get wet() { return !!drops; },
     set(t) { manual = t; apply(); },
     update(dt) {
       if (!drops) return;

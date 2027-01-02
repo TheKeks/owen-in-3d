@@ -3,6 +3,7 @@ import { initGames } from './games.js';
 import { facades, grain } from './facades.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
+import { createLife } from './life.js';
 import { makeTrack } from './track.js';
 import { RIDES, vehicle, step } from './ride.js';
 const $ = id => document.getElementById(id);
@@ -338,6 +339,8 @@ const sky = createSky({ THREE, scene, camera, sun, amb, glow, clouds: cloudMat, 
 $('time').oninput = e => sky.set(+e.target.value);
 $('now').onclick = e => { sky.set(null); e.target.blur(); };
 
+const life = createLife({ THREE, scene, map, ground, walls, roofs, mobile });
+$('mute').onclick = e => { e.target.textContent = life.toggle() ? '🔇 Ton aus' : '🔊 Ton an'; e.target.blur(); };
 // Spielfigur: Aussehen und Name aus dem Startbildschirm, nichts wird gespeichert
 const avatar = createAvatar({ THREE, scene });
 let third = true, heading = 0, camTilt = 0, flashFor = 0;
@@ -411,10 +414,10 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
 }
 $('title').textContent = 'Owen in 3D';
 $('go').disabled = false; $('go').textContent = 'Los geht’s';
-$('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784);
+$('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784); life.audio();
   if ($('go').dataset.started) return; $('go').dataset.started = 1;
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
-if (new URLSearchParams(location.search).has('test')) window.owen = { track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
+if (new URLSearchParams(location.search).has('test')) window.owen = { life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -493,6 +496,9 @@ renderer.setAnimationLoop(now => {
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
   train?.(dt); glide(dt); sky.update(dt);
+  const hour = sky.hour;
+  life.update(dt, { x: pos.x, z: pos.z, hour, night: glow.value > .6, moving: moved / Math.max(dt, 1e-3) > .5 ? (moved / dt > 8 ? 4 : 2.6) : 0, riding, speed: Math.abs(st.v), air: st.air, wet: sky.wet, flying });
+  if (riding && !st.crash && !frozen && !games.racing) for (const c of life.cars) if (c.g.visible && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.7 && st.y - ground(pos.x, pos.z) < 1.4) { if (st.v + c.v > 5) crash(); else st.v = 0; }
   let goal; try { goal = games.update(dt); } catch (e) { console.error(e); } // ein Spielfehler soll nie das Bild einfrieren
   if (goal?.alt != null && flying && !keys.Space && !keys.KeyC) { // Flughilfe: Höhe sanft zum nächsten Ring
     alt += THREE.MathUtils.clamp(goal.alt - (ground(pos.x, pos.z) + alt), -40 * dt, 40 * dt);
