@@ -3,6 +3,7 @@ import { initGames } from './games.js';
 import { facades, grain, snow } from './facades.js';
 import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './world.js';
 import { splitTeck, buildTeck } from './teck.js';
+import { splitChurch, buildChurch } from './church.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
 import { createLife } from './life.js';
@@ -88,7 +89,8 @@ function mesh(data, color, cover = 0.45) {
 }
 const glow = { value: 0 }; // abends leuchten die Fenster
 const castle = splitTeck({ walls, roofs });
-facades({ THREE, scene, walls: castle.walls, roofs: castle.roofs, glow });
+const minster = splitChurch({ walls: castle.walls, roofs: castle.roofs });
+facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow });
 let cloudMat, crownMat;
 { // Wolken
   const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
@@ -221,6 +223,8 @@ buildStreets({ THREE, scene, map, ground, built, key, grain });
 buildBridges({ THREE, scene, map, bridges: fix.bridges, deck, land, solid, key, grain });
 
 const teck = buildTeck({ THREE, scene, map, ground, castleW: castle.castleW, castleR: castle.castleR, solid, key, glow });
+
+const church = buildChurch({ THREE, scene, ground, churchW: minster.churchW, churchR: minster.churchR, solid, key, glow });
 
 const pos = new THREE.Vector3(S / 2, 0, -S / 2);
 let yaw = 0, pitch = 0, flying = false, alt = 120;
@@ -367,7 +371,7 @@ $('season').onchange = e => { sky.season(e.target.value || null); e.target.blur(
 $('time').oninput = e => sky.set(+e.target.value);
 $('now').onclick = e => { sky.set(null); sky.season(null); sky.weather(null); $('season').value = ''; for (const o of $('weather').children) o.classList.remove('on'); e.target.blur(); };
 
-const life = createLife({ THREE, scene, map, ground, walls, roofs, mobile });
+const life = createLife({ THREE, scene, map, ground, mobile });
 $('mute').onclick = e => { e.target.textContent = life.toggle() ? '🔇 Ton aus' : '🔊 Ton an'; e.target.blur(); };
 // Spielfigur: Aussehen und Name aus dem Startbildschirm, nichts wird gespeichert
 const avatar = createAvatar({ THREE, scene, check: true });
@@ -539,6 +543,6 @@ renderer.setAnimationLoop(now => {
   for (const c of coins) if (c.visible) { mm.beginPath(); mm.arc(c.position.x * k, 340 + c.position.z * k, 4.5 / zoom * (big ? 1 : 1.8), 0, 7); mm.fill(); }
   mm.translate(px, py); mm.rotate(yaw); mm.scale(1.4 / zoom, 1.4 / zoom); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#7c4dff'; mm.strokeStyle = '#fff'; mm.lineWidth = 2.5;
   mm.beginPath(); mm.moveTo(0, -13); mm.lineTo(9, 10); mm.lineTo(0, 5); mm.lineTo(-9, 10); mm.closePath(); mm.stroke(); mm.fill(); mm.restore();
-  teck.update();
+  teck.update(); church.update();
   if (!window.norender) renderer.render(scene, camera);
 });

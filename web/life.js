@@ -1,6 +1,7 @@
 // Leben im Städtle: Passanten, Autos, Kirchturmuhr mit Glockenschlag und Umgebungsgeräusche
 import { createAvatar } from './avatar.js';
-export function createLife({ THREE, scene, map, ground, walls, roofs, mobile }) {
+import { TOWER } from './church.js';
+export function createLife({ THREE, scene, map, ground, mobile }) {
   const width = { primary: 7, secondary: 6.5, tertiary: 5.5, residential: 4.5, unclassified: 4.5 };
   const lines = list => list.map(w => { const p = w.p.map(([x, n]) => [x, -n]); let len = 0; const at = [0];
     for (let i = 1; i < p.length; i++) at.push(len += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
@@ -46,40 +47,19 @@ export function createLife({ THREE, scene, map, ground, walls, roofs, mobile }) 
     scene.add(g); return { g, list: streets, speed: 6 + Math.random() * 5, v: 0, live: false };
   });
 
-  // Kirchturmuhr: höchster Dachpunkt bei der Marienkirche = Turm, Zifferblätter auf seine Wände
-  const church = map.places.find(p => p.n === 'Marienkirche')?.p;
-  let tower = null; const hands = [];
-  if (church) {
-    let top = null;
-    for (let i = 0; i < roofs.length; i += 3) if (Math.hypot(roofs[i] - church[0], roofs[i + 2] + church[1]) < 45 && (!top || roofs[i + 1] > top[1])) top = [roofs[i], roofs[i + 1], roofs[i + 2]];
-    if (top) {
-      const faces = new Map();
-      for (let i = 0; i < walls.length; i += 9) {
-        if (Math.hypot(walls[i] - top[0], walls[i + 2] - top[2]) > 8) continue;
-        const a = new THREE.Vector3().fromArray(walls, i), b = new THREE.Vector3().fromArray(walls, i + 3), c = new THREE.Vector3().fromArray(walls, i + 6);
-        const n = b.clone().sub(a).cross(c.clone().sub(a)); const area = n.length() / 2; if (area < .2) continue; n.normalize(); if (Math.abs(n.y) > .3) continue;
-        const mid = a.clone().add(b).add(c).divideScalar(3);
-        if (n.x * (mid.x - top[0]) + n.z * (mid.z - top[2]) < 0) n.negate();
-        const k = `${Math.round(Math.atan2(n.z, n.x) * 4)}`;
-        const f = faces.get(k) || faces.set(k, { n, area: 0, high: -1e9, pts: [] }).get(k);
-        f.area += area; for (const v of [a, b, c]) { f.pts.push(v); f.high = Math.max(f.high, v.y); }
-      }
-      const peak = Math.max(...[...faces.values()].map(f => f.high));
-      const main = [...faces.values()].filter(f => f.high > peak - 3).sort((a, b) => b.area - a.area).slice(0, 4);
-      const dial = document.createElement('canvas'); dial.width = dial.height = 128;
-      const d = dial.getContext('2d'); d.fillStyle = '#17241c'; d.beginPath(); d.arc(64, 64, 63, 0, 7); d.fill(); d.strokeStyle = d.fillStyle = '#e7c14f'; d.lineWidth = 4; d.beginPath(); d.arc(64, 64, 58, 0, 7); d.stroke();
-      for (let i = 0; i < 12; i++) { d.save(); d.translate(64, 64); d.rotate(i * Math.PI / 6); d.fillRect(-3, -54, 6, i % 3 ? 9 : 16); d.restore(); }
-      const tex = new THREE.CanvasTexture(dial); tex.colorSpace = THREE.SRGBColorSpace;
-      for (const f of main) {
-        const t = new THREE.Vector3(-f.n.z, 0, f.n.x), u = f.pts.map(p => p.dot(t)), out = Math.max(...f.pts.map(p => p.dot(f.n)));
-        const mid = (Math.min(...u) + Math.max(...u)) / 2, y = f.high - 3;
-        const g = new THREE.Group(); g.position.copy(t).multiplyScalar(mid).addScaledVector(f.n, out + .12); g.position.y = y;
-        g.lookAt(g.position.clone().add(f.n)); scene.add(g);
-        g.add(new THREE.Mesh(new THREE.CircleGeometry(1.25, 32), new THREE.MeshBasicMaterial({ map: tex, transparent: true })));
-        const hand = (l, w) => { const pivot = new THREE.Group(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: 0xf6d874 })); m.position.set(0, l * .4, .03); pivot.add(m); g.add(pivot); return pivot; };
-        hands.push([hand(.75, .14), hand(1.05, .09)]);
-        tower = [top[0], top[2]];
-      }
+  // Kirchturmuhr: bemalte Zifferblätter auf allen vier Turmseiten
+  const hands = [], tower = [TOWER.x, -TOWER.n];
+  {
+    const dial = document.createElement('canvas'); dial.width = dial.height = 256;
+    const d = dial.getContext('2d'), disc = (r, c) => { d.fillStyle = c; d.beginPath(); d.arc(128, 128, r, 0, 7); d.fill(); };
+    disc(127, '#e8dfc8'); disc(118, '#a8322a'); disc(82, '#e8dfc8'); disc(74, '#3f6f9e'); d.fillStyle = '#f6e3a1';
+    for (let i = 0; i < 12; i++) { d.save(); d.translate(128, 128); d.rotate(i * Math.PI / 6); d.fillRect(-5, -112, 10, i % 3 ? 22 : 28); d.restore(); }
+    const tex = new THREE.CanvasTexture(dial); tex.colorSpace = THREE.SRGBColorSpace;
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const g = new THREE.Group(); g.position.set(tower[0] + nx * (TOWER.half + .14) + nz * 1.3, TOWER.clock, tower[1] + nz * (TOWER.half + .14) - nx * 1.3); g.rotation.y = Math.atan2(nx, nz); scene.add(g);
+      g.add(new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), new THREE.MeshBasicMaterial({ map: tex })));
+      const hand = (l, w) => { const pivot = new THREE.Group(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: 0xffe27a })); m.position.set(0, l * .4, .03); pivot.add(m); g.add(pivot); return pivot; };
+      hands.push([hand(.8, .15), hand(1.15, .09)]);
     }
   }
 

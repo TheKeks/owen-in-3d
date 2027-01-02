@@ -15,7 +15,7 @@ export function splitTeck({ walls, roofs }) {
   return { walls: restW, roofs: restR, castleW, castleR };
 }
 
-function surface(THREE, color, grain, kind) { // Bruchstein bzw. Ziegel, ohne Bilddateien
+export function surface(THREE, color, kind) { // Bruchstein bzw. Ziegel, ohne Bilddateien
   const m = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'varying vec3 vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -34,8 +34,8 @@ function surface(THREE, color, grain, kind) { // Bruchstein bzw. Ziegel, ohne Bi
 export function buildTeck({ THREE, scene, map, ground, castleW, castleR, solid, key, glow }) {
   const add = (g, m) => { const o = new THREE.Mesh(g, m); scene.add(o); return o; };
   const geo = list => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); g.computeVertexNormals(); return g; };
-  const stone = surface(THREE, 0xd6ccb2, 0, 'stone'), plaster = new THREE.MeshLambertMaterial({ color: 0xf0ede2, side: THREE.DoubleSide }),
-    tile = surface(THREE, 0x71382f, 0, 'tile'), frame = new THREE.MeshLambertMaterial({ color: 0xeeeae0, side: THREE.DoubleSide }),
+  const stone = surface(THREE, 0xd6ccb2, 'stone'), plaster = new THREE.MeshLambertMaterial({ color: 0xf0ede2, side: THREE.DoubleSide }),
+    tile = surface(THREE, 0x71382f, 'tile'), frame = new THREE.MeshLambertMaterial({ color: 0xeeeae0, side: THREE.DoubleSide }),
     glass = new THREE.MeshLambertMaterial({ color: 0x25303c, emissive: 0xffb95a, emissiveIntensity: 0, side: THREE.DoubleSide }),
     dark = new THREE.MeshBasicMaterial({ color: 0x14110e, side: THREE.DoubleSide }), wood = new THREE.MeshLambertMaterial({ color: 0x55402e, side: THREE.DoubleSide }),
     iron = new THREE.MeshLambertMaterial({ color: 0x23262a }), gold = new THREE.MeshLambertMaterial({ color: 0xd9ad3a, emissive: 0x6a5010 });
@@ -171,7 +171,7 @@ export function buildTeck({ THREE, scene, map, ground, castleW, castleR, solid, 
         return [x + ox * s * o, y, -(n + on * s * o)]; });
     });
     for (let i = 1; i < grid.length; i++) for (let r = 0; r < rows; r++) list.push(...grid[i - 1][r], ...grid[i][r], ...grid[i][r + 1], ...grid[i - 1][r], ...grid[i][r + 1], ...grid[i - 1][r + 1]);
-    add(geo(list), surface(THREE, 0x9a968a, 0, 'stone'));
+    add(geo(list), surface(THREE, 0x9a968a, 'stone'));
     const bush = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x3f6b30 }), 160), o = new THREE.Object3D(); // Bewuchs
     for (let i = 0; i < 160; i++) { const c = grid[Math.floor(rnd(i + 1) * grid.length)], r = 1 + Math.floor(Math.pow(rnd(i + 5), 0.6) * rows), p = c[Math.min(rows, r)];
       o.position.set(p[0] + rnd(i + 9) - 0.5, p[1], p[2] + rnd(i + 11) - 0.5); o.scale.set(0.5 + rnd(i) * 1.3, 0.5 + rnd(i + 2), 0.5 + rnd(i + 3) * 1.3); o.rotation.y = i; o.updateMatrix(); bush.setMatrixAt(i, o.matrix); }
