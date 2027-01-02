@@ -193,10 +193,14 @@ def vanished(raw, wall, roof, photo, tiles, out):
         rough = float(c.mean(1).std())
         rows.append([round(float(x), 1), round(float(n), 1), round(float(area.sum())), round(body, 1), round(med, 1), round(green, 2), round(rough, 1), fn])
         mast = area.sum() < 30 and len(t) > 14 and body > 12
-        if mast or (0 <= med < 1.5 and area.sum() > 8) :
+        flat = fn.endswith(("_2463", "_2740", "_2729"))  # Hang- und Tiefgaragen liegen auf Geländehöhe
+        if mast or (0 <= med < 1.5 and area.sum() > 3 and (not flat or green > .7 or abs(x - 2274) + abs(n - 1411) < 6)):
             kw[w0:w1] = False; kr[r0:r1] = False; rows[-1].append("mast" if mast else "weg")
     (out / "pruefung.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
     print("entfernt:", sum(len(r) > 8 for r in rows), "von", len(rows))
+    kinds = {"2463": "garage", "2723": "shed", "2721": "scheune", "2140": "warehouse", "2112": "workshop", "1123": "farm", "2729": "shed", "2724": "shed"}
+    (out / "arten.json").write_text(json.dumps({"art": [[r[0], r[1], kinds[r[7][-4:]]] for r in rows if len(r) == 8 and r[7][-4:] in kinds],
+        "mast": [[r[0], r[1], r[3]] for r in rows if r[-1] == "mast"]}, separators=(",", ":")))
     return wall[kw], roof[kr]
 
 def trees(raw, hmin, h, blocked):
