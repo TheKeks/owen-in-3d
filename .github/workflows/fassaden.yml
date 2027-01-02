@@ -1,0 +1,14 @@
+name: Fassaden sichten
+on:
+  workflow_dispatch:
+  push:
+    paths: [tools/fassaden.py, .github/workflows/fassaden.yml]
+permissions: { contents: read }
+jobs:
+  los:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install numpy pillow pyproj && python tools/fassaden.py
+      - uses: actions/upload-artifact@v4
+        with: { name: fassaden, path: fassaden, retention-days: 1 }
