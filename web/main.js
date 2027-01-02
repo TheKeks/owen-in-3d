@@ -5,8 +5,10 @@ import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './wor
 import { splitTeck, buildTeck } from './teck.js';
 import { splitChurch, buildChurch } from './church.js';
 import { createBoden } from './boden.js';
-import { resolveStyles, buildLandmarks } from './landmarks.js';
+import { kindStyles, resolveStyles, buildLandmarks } from './landmarks.js';
+import { buildDetails, mapTrees } from './details.js';
 import { buildNeubau } from './neubau.js';
+import { createBake } from './bake.js';
 import { createGfx } from './gfx.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
@@ -93,7 +95,17 @@ const ground = (x, z) => Math.max(land(x, z), deck(x, z)); // inklusive Brücken
   g.computeVertexNormals();
   const tex = new THREE.TextureLoader().load('data/ortho.jpg');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  scene.add(new THREE.Mesh(g, grain(terrainMat = new THREE.MeshLambertMaterial({ map: tex }), 0.35)));
+  grain(terrainMat = new THREE.MeshLambertMaterial({ map: tex }), 0.35);
+  const T = 8, Q = (N - 1) / T, ix = g.index; // 8 x 8 Felder, damit nur sichtbares Gelände gezeichnet wird
+  for (let a = 0; a < T; a++) for (let b = 0; b < T; b++) {
+    const list = []; let lo = 1e9, hi = -1e9;
+    for (let r = Math.round(a * Q); r < Math.round((a + 1) * Q); r++) for (let c = Math.round(b * Q); c < Math.round((b + 1) * Q); c++) {
+      const k = (r * (N - 1) + c) * 6; for (let i = 0; i < 6; i++) { const v = ix.getX(k + i), y = p.getY(v); list.push(v); lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+    const t = new THREE.BufferGeometry(); for (const n of ['position', 'normal', 'uv']) t.setAttribute(n, g.attributes[n]); t.setIndex(list);
+    const W = S / T, mid = new THREE.Vector3((b + .5) * W, (lo + hi) / 2, -S + (a + .5) * W);
+    t.boundingBox = new THREE.Box3(new THREE.Vector3(b * W - 8, lo, -S + a * W - 8), new THREE.Vector3((b + 1) * W + 8, hi, -S + (a + 1) * W + 8)); t.boundingSphere = new THREE.Sphere(mid, Math.hypot(W * .75, (hi - lo) / 2 + 5));
+    scene.add(new THREE.Mesh(t, terrainMat));
+  }
 }
 function mesh(data, color, cover = 0.45) {
   const g = new THREE.BufferGeometry();
@@ -103,8 +115,9 @@ function mesh(data, color, cover = 0.45) {
 const glow = { value: 0 }; // abends leuchten die Fenster
 const castle = splitTeck({ walls, roofs });
 const minster = splitChurch({ walls: castle.walls, roofs: castle.roofs });
-const styles = resolveStyles(map), faces = facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow, styles, roofColors });
-let cloudMat, crownMat, crownFar;
+const styles = [...resolveStyles(map), ...kindStyles(map)], faces = facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow, styles, roofColors });
+let cloudMat, crownMat, crownFar, trunkMesh;
+const bake = createBake({ THREE, scene, mobile });
 { // Wolken
   const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 3);
   const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
@@ -143,7 +156,7 @@ const track = (() => { // Teck-Trail vom Gipfel Richtung Städtle
 { // keine Bäume auf der Strecke
   const keep = [];
   for (let i = 0; i < trees.length; i += 4) if (!track.near(trees[i], trees[i + 2])) keep.push(trees[i], trees[i + 1], trees[i + 2], trees[i + 3]);
-  trees = new Float32Array(keep);
+  trees = mapTrees(map, new Float32Array(keep), land);
 }
 track.build(THREE, scene);
 { // Bäume
@@ -153,7 +166,7 @@ track.build(THREE, scene);
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
     o.position.set(x, y + h * 0.6, z); o.scale.set(h * 0.28, h * 0.42, h * 0.28); o.updateMatrix(); crown.setMatrixAt(i, o.matrix);
   }
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), n);
+  const trunk = trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), n);
   for (let i = 0; i < n; i++) {
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
     o.position.set(x, y + h * 0.2, z); o.scale.set(h * 0.07, h * 0.4, h * 0.07); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
@@ -232,12 +245,12 @@ for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], 
   for (let s = 0; s <= n; s++) solid.add(key(x + dx * s / n, z + dz * s / n));
 }
 
-buildStreets({ THREE, scene, map, ground, built, key, grain });
-buildBridges({ THREE, scene, map, bridges: fix.bridges, deck, land, solid, key, grain });
+bake.build(() => buildStreets({ THREE, scene, map, ground, built, key, grain }));
+bake.build(() => buildBridges({ THREE, scene, map, bridges: fix.bridges, deck, land, solid, key, grain }));
 
-const teck = buildTeck({ THREE, scene, map, ground, castleW: castle.castleW, castleR: castle.castleR, solid, key, glow });
+const teck = bake.build(() => buildTeck({ THREE, scene, map, ground, castleW: castle.castleW, castleR: castle.castleR, solid, key, glow }));
 
-const church = buildChurch({ THREE, scene, ground, churchW: minster.churchW, churchR: minster.churchR, solid, key, glow });
+const church = bake.build(() => buildChurch({ THREE, scene, ground, churchW: minster.churchW, churchR: minster.churchR, solid, key, glow }));
 
 const pos = new THREE.Vector3(S / 2, 0, -S / 2);
 let yaw = 0, pitch = 0, flying = false, alt = 120;
@@ -459,10 +472,13 @@ $('go').onclick = () => { $('intro').style.display = 'none'; document.body.class
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
 if (new URLSearchParams(location.search).has('test')) window.owen = { fix, life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
-const neubau = buildNeubau({ THREE, scene, ground, solid, built, key, glow });
-const landmarks = buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile });
+const neubau = bake.build(() => buildNeubau({ THREE, scene, ground, solid, built, key, glow }));
+const details = bake.build(() => buildDetails({ THREE, scene, map, ground, solid, built, key, mobile }));
+if (window.owen) Object.assign(window.owen, { details, renderer });
+const landmarks = bake.build(() => buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile }));
 const boden = createBoden({ THREE, scene, material: terrainMat, map, ground, built, key, mobile });
 const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat });
+bake.finish([trunkMesh]);
 gfx.flags();
 const focus = { x: 0, y: 0, z: 0 };
 renderer.setAnimationLoop(now => {
@@ -541,7 +557,7 @@ renderer.setAnimationLoop(now => {
   $('speedo').innerHTML = riding ? `${Math.round(Math.abs(st.v) * 3.6)}<small>km/h</small>` : '';
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
-  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); landmarks.update(); neubau.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
+  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); bake.update(pos.x, pos.z); landmarks.update(); neubau.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
   const hour = sky.hour;
   life.update(dt, { x: pos.x, z: pos.z, hour, night: glow.value > .6, moving: moved / Math.max(dt, 1e-3) > .5 ? (moved / dt > 8 ? 4 : 2.6) : 0, riding, speed: Math.abs(st.v), air: st.air, wet: sky.wet, flying });
   if (riding && !st.crash && !frozen && !games.racing) for (const c of life.cars) if (c.g.visible && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.7 && st.y - ground(pos.x, pos.z) < 1.4) { if (st.v + c.v > 5) crash(); else st.v = 0; }

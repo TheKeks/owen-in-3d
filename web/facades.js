@@ -29,7 +29,7 @@ export function facades({ THREE, scene, walls, roofs, glow, styles = [], roofCol
     for (const u of [f.min, f.max]) { const x = f.nx * f.d + f.tx * u, z = f.nz * f.d + f.tz * u; o.x0 = Math.min(o.x0, x); o.x1 = Math.max(o.x1, x); o.z0 = Math.min(o.z0, z); o.z1 = Math.max(o.z1, z); } o.h = Math.max(o.h, f.eave - f.lo); }
   const styled = new Map();
   for (const s of styles) { const [x, z] = [s.p[0], -s.p[1]]; let best = null;
-    for (const [b, o] of boxes) { const d = Math.max(o.x0 - x, x - o.x1, o.z0 - z, z - o.z1, 0), c = Math.hypot((o.x0 + o.x1) / 2 - x, (o.z0 + o.z1) / 2 - z); if (d > 6 || o.h < 2.5) continue; const q = d * 3 + c; if (!best || q < best[0]) best = [q, b, o]; }
+    for (const [b, o] of boxes) { const d = Math.max(o.x0 - x, x - o.x1, o.z0 - z, z - o.z1, 0), c = Math.hypot((o.x0 + o.x1) / 2 - x, (o.z0 + o.z1) / 2 - z); if (d > (s.kind ? 1 : 6) || (!s.kind && o.h < 2.5) || (s.kind && styled.has(b))) continue; const q = d * 3 + c; if (!best || q < best[0]) best = [q, b, o]; }
     if (best) { styled.set(best[1], s); s.box = best[2]; } }
   for (const f of faces.values()) f.style = styled.get(f.b);
   const C = new THREE.Color();
@@ -44,7 +44,7 @@ export function facades({ THREE, scene, walls, roofs, glow, styles = [], roofCol
     if (y) {
       C.set(y.wall).toArray(col, v * 3);
       if (y.low) { C.set(y.low[0]).toArray(aLow, v * 4); aLow[v * 4 + 3] = y.low[1]; }
-      if (y.timber) { C.set(y.timber[0]).toArray(aTim, v * 4); aTim[v * 4 + 3] = y.timber[1]; } else aTim[v * 4 + 3] = 99;
+      if (y.timber) { C.set(y.timber[0]).toArray(aTim, v * 4); aTim[v * 4 + 3] = y.timber[1]; } else aTim[v * 4 + 3] = { garage: -3, wood: -2 }[y.kind] || 99;
       if (y.shutter != null) C.set(y.shutter).toArray(aShu, v * 4); aShu[v * 4 + 3] = (y.shutter != null ? 1 : -1) * y.axis;
     }
   }
@@ -109,7 +109,9 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
     wall = mix(wall, shutterCol * 0.8 + vec3(0.06, 0.03, 0.01), box(d, vec2(0.52, 1.05)));
     wall = mix(wall, vec3(0.75, 0.65, 0.3), box(d - vec2(0.34, -0.05), vec2(0.05, 0.05)));
   }
-  if (eave < 3.0 && W > 3.0 && fract(seed * 7.0 + W * 0.37) < 0.45) { // Garagentor an Schuppen und Garagen
+  if (own && vTim.w == -2.0) { float pl = fract(u / 0.16); wall = diffuseColor.rgb * (0.8 + 0.35 * hash(vec2(floor(u / 0.16), 3.0))) * (1.0 - 0.45 * step(0.9, pl)); } // Holzschalung
+  if (eave < 3.6 && W > 2.4 && W < 7.5 && own && vTim.w == -3.0) { vec2 d = vec2(u - W * 0.5, h - 1.05); wall = mix(wall, vec3(0.62, 0.63, 0.62) * (0.85 + 0.15 * step(0.1, fract(h / 0.5))), box(d, vec2(min(1.3, W * 0.5 - 0.25), 1.05))); }
+  if (!own && eave < 3.0 && W > 3.0 && fract(seed * 7.0 + W * 0.37) < 0.45) { // Garagentor an Schuppen und Garagen
     vec2 d = vec2(u - W * 0.5, h - 1.05);
     wall = mix(wall, vec3(0.5, 0.5, 0.48) * (0.85 + 0.15 * step(0.12, fract(h / 0.45))), box(d, vec2(min(1.25, W * 0.5 - 0.3), 1.05)));
   }

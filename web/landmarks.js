@@ -36,6 +36,9 @@ export function resolveStyles(map) {
   const houses = new Map(Object.entries(map.houses || {}).map(([k, p]) => [norm(k), p]));
   return STYLES.map(s => ({ ...s, p: Array.isArray(s.at) ? s.at : houses.get(norm(s.at)) })).filter(s => s.p);
 }
+const KIND = { garage: 'garage', garages: 'garage', carport: 'garage', shed: 'wood', hut: 'wood', barn: 'wood', stable: 'wood', farm_auxiliary: 'wood', cabin: 'wood', industrial: 'hall', warehouse: 'hall', commercial: 'hall' };
+export const kindStyles = map => (map.kinds || []).filter(k => KIND[k[2]]).map(([x, n, t]) => ({ p: [x, n], kind: KIND[t],
+  wall: { garage: [0xd9d4c8, 0xc7c3ba, 0xe5e0d2], wood: [0x7a5a3e, 0x6b5039, 0x8b6a49], hall: [0xb9bec2, 0xc9c6bd, 0xa9b2b8] }[KIND[t]][Math.round(x + n) % 3], axis: KIND[t] === 'hall' ? 5 : 99 }));
 
 export function buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile }) {
   const lam = (c, o) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, ...o });
@@ -112,7 +115,7 @@ export function buildLandmarks({ THREE, scene, map, ground, styles, faces, glow,
   const join = i => { const a = new Float32Array(parts.reduce((s, p) => s + p[i].length, 0)); let o = 0; for (const p of parts) { a.set(p[i], o); o += p[i].length; } return new THREE.BufferAttribute(a, 3); };
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', join(0)); geo.setAttribute('normal', join(1)); geo.setAttribute('color', join(2));
   const bulbM = lam(0xfff3d0, { emissive: 0xffc870, emissiveIntensity: 0 });
-  const poles = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 10, 8).translate(.9, 4.36, 0), bulbM, spots.length), o = new THREE.Object3D();
+  const poles = new THREE.InstancedMesh(geo, lam(0xffffff, { vertexColors: true }), spots.length), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 7, 5).translate(.9, 4.36, 0), bulbM, spots.length), o = new THREE.Object3D();
   spots.forEach(([x, n, a], i) => { o.position.set(x, ground(x, -n), -n); o.rotation.y = a + Math.PI / 2; o.updateMatrix(); poles.setMatrixAt(i, o.matrix); bulbs.setMatrixAt(i, o.matrix); });
   scene.add(poles, bulbs);
   return { lamps: spots.length, update() { bulbM.emissiveIntensity = glow.value * 2.2; } };

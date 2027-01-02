@@ -94,14 +94,7 @@ export function buildChurch({ THREE, scene, ground, churchW, churchR, solid, key
     add(new THREE.ShapeGeometry(cock), gold).position.set(x, 75.1, z);
   }
 
-  { // Kirchhofmauer mit roter Ziegelabdeckung (Durchgang beim Weg)
-    for (const [[ax, an], [bx, bn]] of [[[2157, 1476], [2179.5, 1473]], [[2183.5, 1472.8], [2197, 1475]]]) {
-      const len = Math.hypot(bx - ax, bn - an), parts = Math.ceil(len / 2), nx = (bn - an) / len, nz = (bx - ax) / len;
-      for (let i = 0; i < parts; i++) { const t = (i + 0.5) / parts, x = ax + (bx - ax) * t, z = -(an + (bn - an) * t), y = ground(x, z);
-        put(new THREE.BoxGeometry(len / parts + 0.05, 1.5, 0.5), stone, x, y + 0.65, z, nx, nz, 0);
-        put(new THREE.CylinderGeometry(0.42, 0.42, len / parts + 0.05, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), tile, x, y + 1.55, z, nx, nz, 0); }
-      for (let d = 0; d <= len; d += 0.5) solid.add(key(ax + (bx - ax) * d / len, -(an + (bn - an) * d / len)));
-    }
+  { // die Kirchhofmauer kommt aus der Karte (details.js)
     const bark = flat(0xe9e6de), leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), flat(0x9dbb45, { flatShading: true }), 2 * 220), m = new THREE.Matrix4(); // Birken
     let k = 0;
     for (const [x, n, h] of [[2151, 1501, 13], [2152, 1480, 11]]) { const z = -n, y = ground(x, z);

@@ -15,6 +15,9 @@ export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, c
     fragmentShader: 'uniform vec3 low, high; varying float h; void main(){ gl_FragColor = vec4(mix(low, high, pow(clamp(h, 0.0, 1.0), 0.6)), 1.0);\n#include <colorspace_fragment>\n}' }));
   dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome);
 
+  // Kronen direkt vor der Kamera ausblenden, sonst sieht man die Figur nicht
+  crownMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vViewPosition.z < 7.0 && vViewPosition.z < 3.0 + 4.0 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;'); };
+
   // runde Kronen: mehrere Kugeln je Baum, nur für die nächsten Bäume
   const blobs = [[0, 0, 0, 0.82], [0.48, -0.18, 0.12, 0.55], [-0.45, -0.1, -0.2, 0.58], [0.05, 0.5, -0.1, 0.55], [-0.1, -0.15, 0.5, 0.52], [0.12, 0.05, -0.5, 0.5]];
   const pos = [], nor = [];
@@ -55,8 +58,8 @@ export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, c
   const box = new THREE.Box3(), flags = () => scene.traverse(o => {
     if (!o.isMesh || o === dome || o === near || !o.material?.isMeshLambertMaterial) return;
     o.receiveShadow = true;
-    if (o.isInstancedMesh) { o.castShadow = false; return; }
-    o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox);
+    if (o.isInstancedMesh) { o.castShadow = !!o.userData.cast && o.count < 3000; return; }
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox);
     const flat = box.max.y - box.min.y < 0.02, land = o.material === terrainMat;
     o.castShadow = !flat && !land && !o.material.polygonOffset && !o.material.transparent;
   });
