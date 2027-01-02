@@ -267,13 +267,21 @@ function visit(target) { // auf eine Straße in der Nähe stellen, mit Blick auf
   }
   player.set(best || target, { face: target });
 }
-for (const [i, p] of map.places.entries()) $('places').add(new Option(p.n, i));
+for (const [i, p] of map.places.entries()) if (p.n !== 'Burg Teck') $('places').add(new Option(p.n, i)); // die Burg hat einen eigenen Eintrag
 const start = map.places.find(p => /^rathaus/i.test(p.n)) || map.places.find(p => /marienkirche/i.test(p.n)) || map.places[0];
 if (start) { goto(...free(start.p, 6)); yaw = Math.atan2(3700 - pos.x, 1856 + pos.z); }
 $('places').onchange = e => { const p = map.places[e.target.value]; if (p) goto(...p.p); e.target.blur(); };
 const toggleFly = () => { flying = !flying; document.body.classList.toggle('flying', flying); $('fly').firstChild.textContent = flying ? 'Laufen' : 'Fliegen'; };
-$('menu').onclick = () => $('hud').classList.toggle('open');
+const closeMenu = () => document.body.classList.remove('menu', 'onlyplaces');
+const openMenu = onlyPlaces => { for (const box of document.querySelectorAll('.tiles')) { // Kacheln aus den Auswahllisten
+    const sel = $(box.dataset.for); box.replaceChildren(...[...sel.options].slice(1).map(o => { const b = document.createElement('button'); b.textContent = o.text;
+      b.onclick = () => { closeMenu(); sel.value = o.value; sel.dispatchEvent(new Event('change')); }; return b; })); }
+  document.body.classList.add('menu'); document.body.classList.toggle('onlyplaces', onlyPlaces); $('hud').scrollTop = 0; };
+$('menu').onclick = () => openMenu(false);
+$('jumpto').onclick = () => openMenu(true);
+$('close').onclick = closeMenu;
 $('help').onclick = () => {
+  closeMenu();
   const rows = games.games.map(g => { let t = 0; try { t = +localStorage.getItem('owen3d.' + g.id) || 0; } catch {} return t ? `<li>${g.name}: ${t} s</li>` : ''; }).join('');
   $('best').innerHTML = rows ? `<b>Deine Bestzeiten</b><ul>${rows}</ul>` : '';
   $('go').textContent = 'Weiter'; $('intro').style.display = 'flex';
@@ -299,7 +307,7 @@ const coins = spread.map(p => {
   m.position.set(x, ground(x, z) + 1.6, z); scene.add(m); return m;
 });
 let got = 0;
-const showCoins = () => $('coins').textContent = got === coins.length ? '🏆 Alle Taler gefunden!' : `Teck-Taler: ${got}/${coins.length}`;
+const showCoins = () => $('coins').textContent = got === coins.length ? '🏆 Alle Taler!' : `${got}/${coins.length} Taler`;
 showCoins();
 
 // Fortbewegung: zu Fuß, Mountainbike oder E-Scooter
@@ -373,8 +381,8 @@ dress();
 $('view').onclick = e => { third = !third; e.target.firstChild.textContent = third ? '👁 Ich-Ansicht' : '🧍 Verfolger'; e.target.blur(); };
 
 const mm = $('map').getContext('2d'), base = document.createElement('canvas');
-base.width = base.height = 340;
-{ const c = base.getContext('2d'), k = 340 / S; c.fillStyle = '#dfe8d5'; c.fillRect(0, 0, 340, 340);
+base.width = base.height = 1360;
+{ const c = base.getContext('2d'), k = 340 / S; c.scale(4, 4); c.fillStyle = '#dfe8d5'; c.fillRect(0, 0, 340, 340);
   c.fillStyle = '#9a8f86';
   for (let i = 0; i < roofs.length; i += 9) c.fillRect(roofs[i] * k - .5, 340 + roofs[i + 2] * k - .5, 1.6, 1.6);
   for (const [list, col] of [[map.roads, '#888'], [map.water, '#4a86b8']]) { c.strokeStyle = col;
@@ -429,7 +437,7 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
 }
 $('title').textContent = 'Owen in 3D';
 $('go').disabled = false; $('go').textContent = 'Los geht’s';
-$('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784); life.audio();
+$('go').onclick = () => { $('intro').style.display = 'none'; document.body.classList.add('playing'); avatar.setName($('name').value.trim()); sound(523, 784); life.audio();
   if ($('go').dataset.started) return; $('go').dataset.started = 1;
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
 if (new URLSearchParams(location.search).has('test')) window.owen = { fix, life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
@@ -507,7 +515,7 @@ renderer.setAnimationLoop(now => {
   }
   const fov = (camera.aspect < 1 ? 88 : 70) + (riding ? Math.max(0, st.v - 7) * .9 : 0);
   if (Math.abs(camera.fov - fov) > .1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
-  $('speedo').textContent = riding ? `${Math.round(Math.abs(st.v) * 3.6)} km/h` : '';
+  $('speedo').innerHTML = riding ? `${Math.round(Math.abs(st.v) * 3.6)}<small>km/h</small>` : '';
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
   train?.(dt); glide(dt); sky.update(dt);
@@ -523,11 +531,14 @@ renderer.setAnimationLoop(now => {
     c.rotation.z += dt * 2;
     if (c.visible && Math.hypot(c.position.x - pos.x, c.position.z - pos.z) < 3 && !flying) { c.visible = false; got++; sound(988, 1319); showCoins(); }
   }
-  const k = 340 / S, px = pos.x * k, py = 340 + pos.z * k;
-  mm.drawImage(base, 0, 0); mm.fillStyle = '#ffc31f';
-  for (const c of coins) if (c.visible) mm.fillRect(c.position.x * k - 3, 340 + c.position.z * k - 3, 6, 6);
-  mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#d22';
-  mm.beginPath(); mm.moveTo(0, -10); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.fill(); mm.restore();
+  // Karte: klein = Ausschnitt um die Figur, groß = ganzer Ort
+  const big = $('map').classList.contains('big'), k = 340 / S, zoom = big ? 1 : 6, px = pos.x * k, py = 340 + pos.z * k;
+  mm.save(); mm.fillStyle = '#b9cfa8'; mm.fillRect(0, 0, 340, 340);
+  if (!big) { mm.translate(170, 170); mm.scale(zoom, zoom); mm.translate(-px, -py); }
+  mm.drawImage(base, 0, 0, 340, 340); mm.fillStyle = '#e59a00';
+  for (const c of coins) if (c.visible) { mm.beginPath(); mm.arc(c.position.x * k, 340 + c.position.z * k, 4.5 / zoom * (big ? 1 : 1.8), 0, 7); mm.fill(); }
+  mm.translate(px, py); mm.rotate(yaw); mm.scale(1.4 / zoom, 1.4 / zoom); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#7c4dff'; mm.strokeStyle = '#fff'; mm.lineWidth = 2.5;
+  mm.beginPath(); mm.moveTo(0, -13); mm.lineTo(9, 10); mm.lineTo(0, 5); mm.lineTo(-9, 10); mm.closePath(); mm.stroke(); mm.fill(); mm.restore();
   teck.update();
   if (!window.norender) renderer.render(scene, camera);
 });
