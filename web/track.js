@@ -24,8 +24,8 @@ export function makeTrack({ ground, from, to, blocked }) {
   const ramps = [], rocks = [], gates = [];
   for (let i = 10, last = 0; i < pts.length - 6; i++) if (i - last >= 11 && bend(i) < .45) { ramps.push({ i, x: pts[i][0], z: pts[i][1], a: dir(i), len: 3.4, w: 2.6, h: .9 }); last = i; }
   for (let i = 7, k = 0; i < pts.length - 5; i += 5, k++) {
-    if (ramps.some(r => Math.abs(r.i - i) < 3)) continue;
-    const [ox, oz] = side(i, (k % 2 ? 1 : -1) * 1.15), log = k % 3 === 2;
+    if (ramps.some(r => Math.abs(r.i - i) < 3) || Math.max(bend(i - 1), bend(i), bend(i + 1)) > .5) continue; // nicht in Kurven
+    const log = k % 3 === 2, [ox, oz] = side(i, (k % 2 ? 1 : -1) * (log ? 1.95 : 1.5)); // am Rand, die Mitte bleibt frei
     rocks.push({ x: ox, z: oz, a: dir(i), r: log ? .9 : .55, h: log ? .45 : .6, log });
   }
   for (let i = 10; i < pts.length - 4; i += 10) gates.push({ x: pts[i][0], z: pts[i][1], a: dir(i) });

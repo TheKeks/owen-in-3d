@@ -1,5 +1,5 @@
 // Grafik: Schatten um die Figur, Himmelsverlauf, runde Baumkronen in der Nähe
-export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, crownMat, terrainMat }) {
+export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, crownMat, terrainMat, cloudMat }) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const R = mobile ? 70 : 130, size = mobile ? 1024 : 2048;
   sun.castShadow = true; sun.shadow.mapSize.set(size, size);
@@ -8,11 +8,27 @@ export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, c
   scene.add(sun.target);
 
   // Himmel: oben tiefer blau, am Horizont so hell wie der Dunst
-  const uni = { low: { value: new THREE.Color() }, high: { value: new THREE.Color() } };
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({
+  const uni = { low: { value: new THREE.Color() }, high: { value: new THREE.Color() }, tone: { value: new THREE.Color(1, 1, 1) }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, cover: { value: .3 }, time: { value: 0 } };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), new THREE.ShaderMaterial({
     uniforms: uni, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    vertexShader: 'varying float h; void main(){ h = normalize(position).y; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: 'uniform vec3 low, high; varying float h; void main(){ gl_FragColor = vec4(mix(low, high, pow(clamp(h, 0.0, 1.0), 0.6)), 1.0);\n#include <colorspace_fragment>\n}' }));
+    vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `uniform vec3 low, high, tone, sunC, sunD; uniform float cover, time; varying vec3 d;
+float h2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.0); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+float fb(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < ${mobile ? 4 : 6}; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= 0.5; } return s; }
+void main() {
+  vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(low, high, pow(h, 0.55));
+  float s = max(dot(n, sunD), 0.0); c += sunC * (pow(s, 1400.0) * 3.0 + pow(s, 60.0) * 0.16 + pow(s, 7.0) * 0.07) * (1.0 - cover * 0.9);
+  if (n.y > 0.015) {
+    vec2 p = n.xz / (n.y + 0.16) * 1.5 + vec2(time * 0.006, time * 0.0025);
+    float w = fb(p + 0.6 * fb(p * 1.3)), lo = mix(0.56, 0.16, cover), a = smoothstep(lo, lo + 0.24, w) * smoothstep(0.015, 0.16, n.y);
+    float thick = smoothstep(lo + 0.05, lo + 0.45, w), lit = fb(p + sunD.xz * 0.14); // zur Sonne hin heller
+    vec3 cl = tone * mix(1.0, 0.68 - 0.12 * cover, clamp(thick * 0.8 + (lit - w) * 1.6, 0.0, 1.0)) + sunC * pow(s, 12.0) * 0.12;
+    c = mix(c, cl, a * 0.93);
+  }
+  gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}` }));
   dome.frustumCulled = false; dome.renderOrder = -10; scene.add(dome);
 
   // Kronen direkt vor der Kamera ausblenden, sonst sieht man die Figur nicht
@@ -80,12 +96,14 @@ export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, c
   });
 
   // ruckelt das Handy, gehen die Schatten wieder aus
-  let t0 = 0, frames = 0, slow = 0;
+  let t0 = 0, frames = 0, slow = 0, stage = 0;
   const watch = () => {
     const t = performance.now(); if (!t0) t0 = t; frames++;
     if (t - t0 < 3000) return;
     slow = frames / (t - t0) < 0.022 && document.visibilityState === 'visible' ? slow + 1 : 0; t0 = t; frames = 0;
-    if (slow === 3 && !location.search.includes('test')) sun.castShadow = false;
+    if (slow < 2 || location.search.includes('test')) return;
+    slow = 0; stage++; // ruckelt es, wird Stufe für Stufe entlastet: Auflösung, Blätter, Schatten
+    if (stage === 1) renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.1 : 1.3)); if (stage === 2) { leaf.visible = false; near.material = crownMat; } if (stage === 3) { sun.castShadow = false; renderer.setPixelRatio(1); }
   };
 
   return {
@@ -95,6 +113,7 @@ export function createGfx({ THREE, scene, renderer, sun, mobile, trees, crown, c
       if (!last || Math.hypot(at.x - last.x, at.z - last.z) > 12) { last = { x: at.x, z: at.z }; pick(at.x, at.z); }
       const dir = sun.userData.dir; // Schattenkamera folgt in 2-m-Schritten, damit nichts flimmert
       if (dir) { sun.target.position.set(Math.round(at.x / 2) * 2, at.y, Math.round(at.z / 2) * 2); sun.position.copy(sun.target.position).addScaledVector(dir, 300); }
+      if (dir) uni.sunD.value.copy(dir); uni.sunC.value.copy(sun.color).multiplyScalar(Math.min(1, sun.intensity / 2)); uni.tone.value.copy(cloudMat.color); uni.cover.value = Math.max(0, Math.min(1, (cloudMat.opacity - .25) / .65)) * .85 + .1; uni.time.value = performance.now() / 1000;
       uni.low.value.copy(scene.fog.color); uni.high.value.copy(scene.fog.color).offsetHSL(0.015, 0.08, -0.2);
     },
   };

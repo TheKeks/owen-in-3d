@@ -147,8 +147,10 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   for (const g of games) if (g.id !== 'downhill') g.at = free(g.at, 3);
 
   // Startsäulen
-  const beams = games.map(g => { const [x, n] = g.at; const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 60, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x8e5cff, transparent: true, opacity: .35, depthWrite: false })); m.position.set(x, ground(x, -n) + 30, -n); scene.add(m); return m; });
+  const bc = document.createElement('canvas'); bc.width = 4; bc.height = 128; { const d = bc.getContext('2d'), g = d.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(160,110,255,0)'); g.addColorStop(1, 'rgba(160,110,255,.75)'); d.fillStyle = g; d.fillRect(0, 0, 4, 128); }
+  const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, side: THREE.DoubleSide, depthWrite: false }); // läuft nach oben weich aus
+  const beams = games.map(g => { const [x, n] = g.at; const m = new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 14, 20, 1, true),
+    beamMat); m.position.set(x, ground(x, -n) + 7, -n); scene.add(m); return m; });
 
   let active = null, near = null, hold = 0;
   const best = id => { try { return +localStorage.getItem('owen3d.' + id) || 0; } catch { return 0; } };

@@ -119,16 +119,7 @@ const minster = splitChurch({ walls: castle.walls, roofs: castle.roofs });
 const styles = [...resolveStyles(map), ...kindStyles(map)], faces = facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow, styles, roofColors });
 let cloudMat, crownMat, crownFar, trunkMesh;
 const bake = createBake({ THREE, scene, mobile });
-{ // Wolken
-  const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 3);
-  const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
-  for (let i = 0; i < 90; i++) {
-    const a = i / 3 | 0, r = n => Math.abs(Math.sin(n * 91.7) * 4375.85) % 1;
-    o.position.set(r(a + 1) * S + (i % 3) * 55, 620 + r(a + 7) * 120, -r(a + 13) * S);
-    o.scale.set(70 + r(i) * 50, 22 + r(i + 2) * 12, 45 + r(i + 5) * 30); o.updateMatrix(); clouds.setMatrixAt(i, o.matrix);
-  }
-  scene.add(clouds);
-}
+cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.4 }); // Farbe und Dichte der Wolken, gezeichnet im Himmel (gfx.js)
 function toLocal(lat, lon) { // Näherung um Owen, auf wenige Meter genau
   const e = 533188 + (lon - 9.45) * 73780, n = 5381650 + (lat - 48.5872) * 111200 + (lon - 9.45) * 780;
   return [e - 531000, n - 5380000];
@@ -358,7 +349,8 @@ function setRide(kind) {
   for (const b of $('modes').children) b.classList.toggle('on', (b.dataset.ride || null) === kind);
 }
 for (const b of $('modes').children) b.onclick = () => { if (flying) toggleFly(); setRide(b.dataset.ride || null); if (ride) { third = true; $('view').firstChild.textContent = '👁 Ich-Ansicht'; } b.blur(); };
-function crash() {
+function crash(why) {
+  if (window.owen) (window.crashes ||= []).push([why, +st.v.toFixed(1), Math.round(pos.x), Math.round(pos.z)]);
   st.crash = 1.8; st.v = 0; st.vy = 0; st.air = 0; sound(160, 110, 80); $('flash').textContent = '💥 Sturz!';
   navigator.vibrate?.(200);
 }
@@ -486,7 +478,7 @@ const details = bake.build(() => buildDetails({ THREE, scene, map, ground, solid
 if (window.owen) Object.assign(window.owen, { details, renderer });
 const landmarks = bake.build(() => buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile }));
 const boden = createBoden({ THREE, scene, material: terrainMat, map, ground, built, key, mobile });
-const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat });
+const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat, cloudMat });
 bake.finish([trunkMesh]);
 gfx.flags();
 const focus = { x: 0, y: 0, z: 0 };
@@ -521,14 +513,15 @@ renderer.setAnimationLoop(now => {
   if (flying || !solid.has(key(nx, pos.z))) pos.x = nx; else hit = true;
   if (flying || !solid.has(key(pos.x, nz))) pos.z = nz; else hit = true;
   if (riding && !st.crash) {
-    if (hit) { if (st.v > 8) crash(); else st.v *= .6; }
-    for (const o of track.rocks) if (Math.hypot(o.x - pos.x, o.z - pos.z) < o.r && st.y - ground(o.x, o.z) < o.h) { if (st.v > 4) crash(); else { st.v = 0; pos.x = ox; pos.z = oz; } break; }
+    if (hit) { if (st.v > 8) crash('wand'); else st.v *= .6; }
+    for (const o of track.rocks) if (Math.hypot(o.x - pos.x, o.z - pos.z) < o.r && st.y - ground(o.x, o.z) < o.h) { if (st.v > 4) crash(o.log ? 'stamm' : 'stein'); else { st.v = 0; pos.x = ox; pos.z = oz; } break; }
     const ax = Math.sin(yaw), az = -Math.cos(yaw);
     const slope = THREE.MathUtils.clamp((ground(pos.x, pos.z) - ground(pos.x + ax * 3, pos.z + az * 3)) / 3, -.5, .5);
     if (!st.crash && !frozen) {
       const before = st.air;
       const impact = step(st, RIDES[ride], dt, { throttle: f, slope, ground: surface(pos.x, pos.z), offroad: !track.onTrail(pos.x, pos.z) && !map.onRoad(pos.x, pos.z) });
-      if (impact > 5.5) crash(); else if (before > .5 && !st.air) { $('flash').textContent = `Sprung! ${before.toFixed(1)} s`; flashFor = 1.2; sound(660, 990); }
+      if (impact > 5 && impact <= 11) { st.v *= .72; navigator.vibrate?.(60); } // harte Landung kostet Tempo
+      if (impact > 11) crash('landung ' + impact.toFixed(1)); else if (before > .5 && !st.air) { $('flash').textContent = `Sprung! ${before.toFixed(1)} s`; flashFor = 1.2; sound(660, 990); }
     } else st.y = surface(pos.x, pos.z);
   }
   alt = THREE.MathUtils.clamp(alt + ((keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0)) * 50 * dt, 10, 600);

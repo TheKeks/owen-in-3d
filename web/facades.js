@@ -47,7 +47,7 @@ export function facades({ THREE, scene, walls, roofs, glow, styles = [], roofCol
       if (y.low) { C.set(y.low[0]).toArray(aLow, v * 4); aLow[v * 4 + 3] = y.low[1]; }
       if (y.timber) { C.set(y.timber[0]).toArray(aTim, v * 4); aTim[v * 4 + 3] = y.timber[1]; } else aTim[v * 4 + 3] = { garage: -3, wood: -2 }[y.kind] || 99;
       if (y.shutter != null) C.set(y.shutter).toArray(aShu, v * 4); aShu[v * 4 + 3] = (y.shutter != null ? 1 : -1) * y.axis;
-    }
+    } else if (Math.hypot(walls[v * 3] - 2285, walls[v * 3 + 2] + 1690) > 300 && rnd(s * 77) > .06) aTim[v * 4 + 3] = -9; // außerhalb des alten Kerns kaum Fachwerk
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(walls, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -80,7 +80,7 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
   gBump = nearW * (0.010 * dPutz.g * dPutz.g + 0.0012 * hash(floor(vec2(u, h) * 90.0)));
   wall *= 1.0 - 0.16 * smoothstep(1.3, 0.3, h) * (0.5 + 0.5 * dPutz.r); // Spritzwasser und Schmutz unten
   // Fachwerk in den oberen Stockwerken
-  float tFrom = own ? vTim.w : (fract(seed * 43.0) < 0.2 ? 2.8 : 99.0);
+  float tFrom = own ? vTim.w : (vTim.w > -8.0 && fract(seed * 43.0) < 0.24 ? 2.8 : 99.0);
   if (tFrom > 0.0 && h > tFrom) { // Schwelle, Ständer, Riegel in Brüstungs- und Sturzhöhe, Streben
     float fh = mod(h, 2.8), q = u - ci * cw, e = min(q, abs(cw - q)), side = abs(p.x) - ww - 0.16;
     if (gable > 0.5) { q = mod(u - W * 0.5 + 0.8, 1.6); e = min(q, 1.6 - q); side = 1.0; }
