@@ -1,5 +1,5 @@
 // Minispiele. Jedes Spiel hat einen Startpunkt (Leuchtsäule) und läuft über api.
-export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal, free, sound, daylight }) {
+export function initGames({ THREE, scene, map, ground, player, goto, size, toLocal, free, sound, daylight, track }) {
   const $ = id => document.getElementById(id);
   const find = (re, fallback) => map.places.find(p => re.test(p.n))?.p || fallback;
   const teck = find(/burg(ruine)? teck|^teck$/i, toLocal(48.5878, 9.4683));
@@ -51,9 +51,31 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         player.set(teck, { flying: true, alt: 95, face: pts[0] });
         return course(pts, { ring: true, radius: 14, height: i => { const t = (i + 1) / 8, [x, n] = pts[i]; return Math.max(25, ground(teck[0], -teck[1]) + 95 - drop * t - ground(x, -n)); } });
       } },
-    { id: 'downhill', name: 'Teck-Downhill', at: [clamp(teck[0] - 60), clamp(teck[1] - 30)], help: 'Mit dem Rad runter! Bergab wirst du schneller.', limit: 180,
-      start() { const from = [clamp(teck[0] - 60), clamp(teck[1] - 30)]; player.set(from, { face: rathaus, bike: true });
-        return course(line(from, rathaus, 9, 90), { radius: 7 }); } },
+    { id: 'downhill', name: 'Teck-Downhill', at: [track.pts[0][0], -track.pts[0][1]], help: 'Echte Strecke mit Schanzen! Vorne = treten, hinten = bremsen, ⤴ = springen. Steine und Stämme kosten Zeit.', limit: 300,
+      start() {
+        const xz = p => [p.x, -p.z];
+        const first = track.pts[0], gates = track.gates;
+        player.set([first[0], -first[1]], { face: xz(gates[0]), bike: true });
+        const marks = gates.map((g, i) => { const m = add(new THREE.ConeGeometry(.6, 1.4, 12), 0x39e06a, g.x, -g.z, 6); m.rotation.x = Math.PI; m.visible = i === 0; return m; });
+        let i = 0, count = 3.5, falls = 0, down = false, top = 0, said = 9;
+        player.frozen = true;
+        const tick = dt => {
+          if (count > 0) {
+            count -= dt; const n = Math.ceil(count - .5);
+            if (n !== said && n > 0) { said = n; sound(440); }
+            if (count <= 0) { player.frozen = false; sound(880); }
+            active.time = 0;
+            return { text: count > .5 ? `Start in ${n} …` : 'LOS!', done: false, target: marks[0] };
+          }
+          if (player.crashed && !down) falls++;
+          down = player.crashed; top = Math.max(top, player.speed * 3.6);
+          const g = gates[i];
+          if (Math.hypot(g.x - player.x, g.z - player.z) < 7) { marks[i].visible = false; i++; sound(784, 1047); if (marks[i]) marks[i].visible = true; }
+          return { text: `Tor ${i}/${gates.length} · ${falls} Stürze`, done: i === gates.length, target: marks[i], extra: `, Top ${Math.round(top)} km/h, ${falls} Stürze` };
+        };
+        tick.respawn = () => { const g = i ? gates[i - 1] : { x: first[0], z: first[1] }; return { at: [g.x, -g.z], face: xz(gates[i] || g) }; };
+        return tick;
+      } },
     { id: 'aepfel', name: 'Streuobst-Ernte', at: [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)], help: '20 Äpfel einsammeln, 60 Sekunden.', limit: 60,
       start() { const c = [clamp(rathaus[0] + 140), clamp(rathaus[1] - 120)];
         player.set(c, { face: teck });
@@ -122,7 +144,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   ];
 
   // Startpunkte ins Freie legen
-  for (const g of games) g.at = free(g.at, 3);
+  for (const g of games) if (g.id !== 'downhill') g.at = free(g.at, 3);
 
   // Startsäulen
   const beams = games.map(g => { const [x, n] = g.at; const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 60, 12, 1, true),
@@ -139,7 +161,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
       if (navigator.share) navigator.share({ text }).catch(() => {});
       else navigator.clipboard?.writeText(text).then(() => share.textContent = '✓ Kopiert');
     };
-    share.textContent = '📤 Ergebnis teilen'; if (active?.g.id === 'nacht') daylight(null); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + (msg.startsWith('🏆') ? 12000 : 5000) : 0; } // Ergebnis kurz stehen lassen
+    share.textContent = '📤 Ergebnis teilen'; player.frozen = false; if (active?.g.id === 'nacht') daylight(null); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + (msg.startsWith('🏆') ? 12000 : 5000) : 0; } // Ergebnis kurz stehen lassen
   function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.hidden = false; share.hidden = true; btn.textContent = 'Abbrechen'; }
   btn.onclick = () => { if (active) stop('Abgebrochen.'); else if (near) begin(near); btn.blur(); };
   for (const [i, g] of games.entries()) $('games').add(new Option(g.name, i));
@@ -149,6 +171,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
   const api = {
     teck, games, group,
     get hideMe() { return !!active?.tick.guess; },
+    respawn() { return active?.tick.respawn?.(); },
     mapClick(x, n) { if (!active?.tick.guess) return false; active.tick.guess(x, n); return true; },
     update(dt) {
       if (active) {
@@ -156,7 +179,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
         const { g } = active, r = active.tick(dt), left = g.limit - active.time;
         if (r.done) { sound(523, 659, 784, 1047);
           if (r.result) { stop(`🏆 ${g.name}: ${r.result}`); return; }
-          const t = +active.time.toFixed(1); save(g.id, t); stop(`🏆 ${g.name}: ${t} s (Bestzeit ${best(g.id) || t} s)`); return; }
+          const t = +active.time.toFixed(1); save(g.id, t); stop(`🏆 ${g.name}: ${t} s (Bestzeit ${best(g.id) || t} s)${r.extra || ''}`); return; }
         if (left <= 0) { sound(330, 247, 196); stop(`⏱️ Zeit um bei „${g.name}“.`); return; }
         const way = r.target ? ` · ${Math.round(Math.hypot(r.target.position.x - player.x, r.target.position.z - player.z))} m` : '';
         info.textContent = `${g.name}: ${r.text} · ${Math.ceil(left)} s${way}`;

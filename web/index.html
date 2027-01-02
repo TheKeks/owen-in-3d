@@ -39,6 +39,12 @@ button{touch-action:manipulation}
 @media(pointer:coarse){#menu{display:block}#hud:not(.open) .more{display:none}#hud{max-width:160px}.keys{display:none}}
 @media(pointer:fine){.touch{display:none}}
 #stick,#updown{margin-bottom:env(safe-area-inset-bottom)}
+#modes{display:flex;gap:4px}#modes button{padding:4px 0;font-size:20px;border:2px solid transparent;border-radius:8px;background:#eee}#modes button.on{border-color:#6a3df0;background:#e9e0ff}
+#jump{position:fixed;right:18px;bottom:190px;width:76px;height:76px;border-radius:50%;border:0;background:#fffd;font-size:34px;display:none;touch-action:none;user-select:none;-webkit-user-select:none}
+body.riding #jump{display:block}
+#speedo{position:fixed;left:24px;bottom:160px;font:700 22px system-ui;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
+#flash{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 32px system-ui;color:#fff;text-shadow:0 2px 8px #000;pointer-events:none}
+@media(pointer:fine){#speedo{bottom:40px}#jump{bottom:40px}}
 #hint{font-size:20px;display:inline-block;line-height:1}
 @media(orientation:landscape) and (max-height:500px){#hud{gap:3px;padding:6px}#hud b{display:none}#updown{bottom:40px;right:270px}#map{width:100px;height:100px}#credit{font-size:9px}#intro h1{font-size:19px}}
 #map.big{width:min(92vw,80vh);height:min(92vw,80vh);right:4vw;top:8vh;z-index:5}
@@ -50,6 +56,7 @@ button{touch-action:manipulation}
   <b id="title">Owen lädt …</b>
   <select id="places"><option value="">Springe zu …</option></select>
   <select id="games"><option value="">Minispiele …</option></select>
+  <div id="modes"><button class="on" title="Zu Fuß">🚶</button><button data-ride="mtb" title="Mountainbike">🚵</button><button data-ride="scooter" title="E-Scooter">🛴</button></div>
   <button id="fly">Fliegen<span class="keys"> (F)</span></button>
   <label class="more">Uhrzeit <input id="time" type="range" min="0" max="23.75" step="0.25" value="12"></label>
   <button class="more" id="now">🕒 Echte Uhrzeit</button>
@@ -60,14 +67,15 @@ button{touch-action:manipulation}
   <button class="more" id="help">❓ Hilfe</button>
 </div>
 <div id="game" class="box" hidden><span id="hint"></span><div id="gameinfo"></div><button id="gamebtn">Start</button><button id="share" hidden>📤 Ergebnis teilen</button></div>
+<button id="jump" aria-label="Springen">⤴</button><div id="speedo"></div><div id="flash"></div>
 <div id="intro"><div>
   <h1>Owen in 3D</h1>
   <p>Das Städtle und die Teck zum Rumlaufen, Fliegen und Zocken.</p>
   <div id="creator"><input id="name" maxlength="14" placeholder="Dein Spielername" autocomplete="off">
   <div><label>Shirt<input type="color" id="c-shirt" value="#6a3df0"></label><label>Hose<input type="color" id="c-pants" value="#2b3a55"></label><label>Haare<input type="color" id="c-hair" value="#5a3a22"></label><label>Haut<input type="color" id="c-skin" value="#e8b998"></label></div>
   <button id="random">🎲 Zufall</button><small>Nichts wird gespeichert: Seite zu, Figur weg.</small></div>
-  <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
-  <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>
+  <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>🚵 🛴 oben links: aufsteigen. Vorne = Gas, hinten = bremsen, ⤴ = springen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
+  <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>Fahrrad / Scooter: oben links, Leertaste = springen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>
   <p>Sammle die Teck-Taler und probier die Minispiele (Menü oben links oder lila Leuchtsäulen).</p>
   <div id="best"></div>
   <button id="go" disabled>Owen lädt …</button>

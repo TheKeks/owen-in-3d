@@ -3,6 +3,8 @@ import { initGames } from './games.js';
 import { facades, grain } from './facades.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
+import { makeTrack } from './track.js';
+import { RIDES, vehicle, step } from './ride.js';
 const $ = id => document.getElementById(id);
 let loaded = 0;
 const get = async (f, type) => {
@@ -34,6 +36,7 @@ if (mobile && N > 600) { // Handy: Gelände halb so fein
   H = h; N = n; STEP *= 2;
 }
 { // Bäume ausdünnen, damit es flüssig bleibt
+
   const max = mobile ? 9000 : 40000, count = trees.length / 4;
   if (count > max) {
     const t = new Float32Array(max * 4);
@@ -88,6 +91,37 @@ let cloudMat;
   }
   scene.add(clouds);
 }
+function toLocal(lat, lon) { // Näherung um Owen, auf wenige Meter genau
+  const e = 533188 + (lon - 9.45) * 73780, n = 5381650 + (lat - 48.5872) * 111200 + (lon - 9.45) * 780;
+  return [e - 531000, n - 5380000];
+}
+const spot = (re, fallback) => map.places.find(p => re.test(p.n))?.p || fallback;
+const key = (x, z) => Math.floor(x) * 10000 + Math.floor(-z);
+// belegte Fläche (unter Dächern), damit niemand in einem Haus startet
+const built = new Set();
+for (let i = 0; i < roofs.length; i += 9) {
+  const [ax, az, bx, bz, cx, cz] = [roofs[i], roofs[i + 2], roofs[i + 3], roofs[i + 5], roofs[i + 6], roofs[i + 8]];
+  const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+  if (!d) continue;
+  for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++)
+    for (let z = Math.floor(Math.min(az, bz, cz)); z <= Math.max(az, bz, cz); z++) {
+      const u = ((bz - cz) * (x + .5 - cx) + (cx - bx) * (z + .5 - cz)) / d, v = ((cz - az) * (x + .5 - cx) + (ax - cx) * (z + .5 - cz)) / d;
+      if (u >= 0 && v >= 0 && u + v <= 1) built.add(key(x, z));
+    }
+}
+const track = (() => { // Teck-Trail vom Gipfel Richtung Städtle
+  const t = spot(/burg(ruine)? teck|^teck$/i, toLocal(48.5878, 9.4683)), r = spot(/rathaus/i, toLocal(48.5878, 9.4487));
+  const l = Math.hypot(r[0] - t[0], r[1] - t[1]), ux = (r[0] - t[0]) / l, un = (r[1] - t[1]) / l;
+  const from = [t[0] + ux * 45, -(t[1] + un * 45)], d = Math.min(l * .8, 1500);
+  const blocked = (x, z) => { for (let a = -4; a <= 4; a += 2) for (let b = -4; b <= 4; b += 2) if (built.has(key(x + a, z + b))) return true; return false; };
+  return makeTrack({ ground, from, to: [t[0] + ux * d, -(t[1] + un * d)], blocked });
+})();
+{ // keine Bäume auf der Strecke
+  const keep = [];
+  for (let i = 0; i < trees.length; i += 4) if (!track.near(trees[i], trees[i + 2])) keep.push(trees[i], trees[i + 1], trees[i + 2], trees[i + 3]);
+  trees = new Float32Array(keep);
+}
+track.build(THREE, scene);
 { // Bäume
   const n = trees.length / 4, crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
   const o = new THREE.Object3D();
@@ -120,6 +154,14 @@ function ribbons(list, width, color, lift) {
 }
 ribbons(map.roads, t => ({ primary: 7, secondary: 6.5, tertiary: 5.5, residential: 4.5 })[t] || 1.8, 0x62625f, 0.22);
 ribbons(map.water, t => t === 'river' ? 3.5 : 1.2, 0x3d6272, 0.12);
+
+const roadCells = new Set(); // Asphalt rollt besser als Wiese
+for (const way of map.roads) for (let k = 1; k < way.p.length; k++) {
+  const [ax, an] = way.p[k - 1], [bx, bn] = way.p[k], n = Math.ceil(Math.hypot(bx - ax, bn - an) / 2) + 1;
+  for (let i = 0; i <= n; i++) { const x = ax + (bx - ax) * i / n, y = an + (bn - an) * i / n;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) roadCells.add((Math.floor(x / 3) + a) * 10000 + Math.floor(y / 3) + b); }
+}
+map.onRoad = (x, z) => roadCells.has(Math.floor(x / 3) * 10000 + Math.floor(-z / 3));
 
 // Teckbahn: Gleise aneinanderhängen und einen Zug darauf pendeln lassen
 let train = null;
@@ -159,7 +201,7 @@ let train = null;
 }
 
 // Kollision: Wandkanten in ein 1-m-Raster
-const solid = new Set(), key = (x, z) => Math.floor(x) * 10000 + Math.floor(-z);
+const solid = new Set();
 for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], [6, 0]]) {
   const x = walls[i + a], z = walls[i + a + 2], dx = walls[i + b] - x, dz = walls[i + b + 2] - z;
   const n = Math.ceil(Math.hypot(dx, dz) * 2) + 1;
@@ -167,32 +209,24 @@ for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], 
 }
 
 const pos = new THREE.Vector3(S / 2, 0, -S / 2);
-let yaw = 0, pitch = 0, flying = false, alt = 120, speed = 0;
-function toLocal(lat, lon) { // Näherung um Owen, auf wenige Meter genau
-  const e = 533188 + (lon - 9.45) * 73780, n = 5381650 + (lat - 48.5872) * 111200 + (lon - 9.45) * 780;
-  return [e - 531000, n - 5380000];
-}
+let yaw = 0, pitch = 0, flying = false, alt = 120;
+let ride = null, lean = 0, pedal = 0, frozen = false;
+const st = { v: 0, y: 0, vy: 0, air: 0, crash: 0 };
+const surface = (x, z) => ground(x, z) + track.bump(x, z);
+const halt = () => { st.v = st.vy = st.air = st.crash = 0; st.y = surface(pos.x, pos.z); };
 const player = {
-  bike: false, y: 0,
+  y: 0,
+  get bike() { return !!ride; }, set bike(b) { setRide(b ? 'mtb' : null); },
+  get ride() { return ride; }, get speed() { return st.v; }, get air() { return st.air; }, get crashed() { return st.crash > 0; },
+  set frozen(b) { frozen = b; },
   get yaw() { return yaw; },
   get x() { return pos.x; }, get z() { return pos.z; },
   set([x, n], { flying: f = false, alt: a = 120, face, bike = false } = {}) {
-    goto(...free([x, n], f ? 0 : 4)); if (f !== flying) toggleFly(); alt = a; pitch = 0; speed = 0; this.bike = bike;
+    goto(...free([x, n], f ? 0 : 4)); if (f !== flying) toggleFly(); alt = a; pitch = 0; setRide(bike ? 'mtb' : null);
     if (face) yaw = Math.atan2(face[0] - x, face[1] - n);
+    halt();
   },
 };
-// belegte Fläche (unter Dächern), damit niemand in einem Haus startet
-const built = new Set();
-for (let i = 0; i < roofs.length; i += 9) {
-  const [ax, az, bx, bz, cx, cz] = [roofs[i], roofs[i + 2], roofs[i + 3], roofs[i + 5], roofs[i + 6], roofs[i + 8]];
-  const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-  if (!d) continue;
-  for (let x = Math.floor(Math.min(ax, bx, cx)); x <= Math.max(ax, bx, cx); x++)
-    for (let z = Math.floor(Math.min(az, bz, cz)); z <= Math.max(az, bz, cz); z++) {
-      const u = ((bz - cz) * (x + .5 - cx) + (cx - bx) * (z + .5 - cz)) / d, v = ((cz - az) * (x + .5 - cx) + (ax - cx) * (z + .5 - cz)) / d;
-      if (u >= 0 && v >= 0 && u + v <= 1) built.add(key(x, z));
-    }
-}
 function free([x, n], r = 2) { // nächster freier Platz mit Radius r (Koordinaten: Ost, Nord)
   const ok = (a, b) => { for (let i = -r; i <= r; i += 2) for (let j = -r; j <= r; j += 2) if (built.has(key(a + i, -(b + j))) || solid.has(key(a + i, -(b + j)))) return false; return true; };
   for (let d = 0; d < 150; d += 3) for (let k = 0; k < (d ? 16 : 1); k++) {
@@ -204,6 +238,7 @@ function free([x, n], r = 2) { // nächster freier Platz mit Radius r (Koordinat
 function goto(x, n) {
   [x, n] = free([x, n]);
   pos.set(x, 0, -n);
+  halt();
 }
 const roadPts = map.roads.flatMap(w => w.p);
 function visit(target) { // auf eine Straße in der Nähe stellen, mit Blick auf das Ziel
@@ -229,7 +264,7 @@ $('help').onclick = () => {
   $('best').innerHTML = rows ? `<b>Deine Bestzeiten</b><ul>${rows}</ul>` : '';
   $('go').textContent = 'Weiter'; $('intro').style.display = 'flex';
 };
-$('fly').onclick = e => { toggleFly(); e.target.blur(); };
+$('fly').onclick = e => { setRide(null); toggleFly(); e.target.blur(); };
 
 // Töne (iOS braucht dafür einen Fingertipp, daher erst beim Start)
 let audio;
@@ -252,6 +287,23 @@ const coins = spread.map(p => {
 let got = 0;
 const showCoins = () => $('coins').textContent = got === coins.length ? '🏆 Alle Taler gefunden!' : `Teck-Taler: ${got}/${coins.length}`;
 showCoins();
+
+// Fortbewegung: zu Fuß, Mountainbike oder E-Scooter
+const vehicles = {};
+function setRide(kind) {
+  if (kind && flying) toggleFly();
+  ride = kind; st.v = st.crash = 0; st.vy = st.air = 0; st.y = surface(pos.x, pos.z);
+  document.body.classList.toggle('riding', !!kind);
+  for (const b of $('modes').children) b.classList.toggle('on', (b.dataset.ride || null) === kind);
+}
+for (const b of $('modes').children) b.onclick = () => { if (flying) toggleFly(); setRide(b.dataset.ride || null); if (ride) { third = true; $('view').firstChild.textContent = '👁 Ich-Ansicht'; } b.blur(); };
+function crash() {
+  st.crash = 1.8; st.v = 0; st.vy = 0; st.air = 0; sound(160, 110, 80); $('flash').textContent = '💥 Sturz!';
+  navigator.vibrate?.(200);
+}
+const jump = () => { if (ride && !flying && !st.air && !st.crash && !frozen) { st.vy = Math.max(st.vy, 0) + RIDES[ride].hop; st.y += .02; st.air = 1e-3; sound(520); } };
+$('jump').onpointerdown = e => { e.preventDefault(); jump(); };
+addEventListener('keydown', e => { if (e.code === 'Space' && ride && !e.repeat) { e.preventDefault(); jump(); } });
 
 const keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyF') toggleFly(); });
@@ -288,7 +340,7 @@ $('now').onclick = e => { sky.set(null); e.target.blur(); };
 
 // Spielfigur: Aussehen und Name aus dem Startbildschirm, nichts wird gespeichert
 const avatar = createAvatar({ THREE, scene });
-let third = true, heading = 0;
+let third = true, heading = 0, camTilt = 0, flashFor = 0;
 const dress = () => avatar.style({ shirt: $('c-shirt').value, pants: $('c-pants').value, hair: $('c-hair').value, skin: $('c-skin').value });
 for (const id of ['c-shirt', 'c-pants', 'c-hair', 'c-skin']) $(id).oninput = dress;
 $('random').onclick = () => { const pick = l => l[Math.random() * l.length | 0];
@@ -311,7 +363,7 @@ $('map').onclick = e => {
   const r = e.target.getBoundingClientRect(); if (games.mapClick((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S)) return;
   goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
 
-const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => sky.set(t) });
+const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => sky.set(t), track });
 { // Burg Teck: Fahne und Sprungziel
   const [x, n] = games.teck, y = ground(x, -n);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
@@ -362,42 +414,83 @@ $('go').disabled = false; $('go').textContent = 'Los geht’s';
 $('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784);
   if ($('go').dataset.started) return; $('go').dataset.started = 1;
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
-if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
+if (new URLSearchParams(location.search).has('test')) window.owen = { track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
   let s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
-  if (!flying && (player.bike || third)) { yaw += s * dt * (player.bike ? 1.8 : 2.2); s = 0; } // Steuerkreis lenkt
+  const riding = ride && !flying;
+  if (!flying && !riding && third) { yaw += s * dt * 2.2; s = 0; } // Steuerkreis lenkt
   yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2;
   let v = (flying ? 60 : keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.97 ? 14 : 5) * dt; // Joystick ganz durchdrücken = rennen
-  if (player.bike && !flying) { // Rad: bergab schneller
-    const slope = ground(pos.x, pos.z) - ground(pos.x + Math.sin(yaw) * 4, pos.z - Math.cos(yaw) * 4);
-    speed = THREE.MathUtils.clamp(speed + (f > 0 ? 4 : -6) * dt + slope * 3 * dt, 0, 28);
-    v = speed * dt;
+  let dx, dz, fw = f;
+  if (riding) {
+    const k = RIDES[ride], steer = st.crash || frozen ? 0 : THREE.MathUtils.clamp(s, -1, 1);
+    yaw += steer * dt * k.turn / (1 + Math.abs(st.v) / 11) * (st.air ? .5 : 1) * (st.v < 0 ? -1 : 1);
+    const ax = Math.sin(yaw), az = -Math.cos(yaw);
+    const slope = THREE.MathUtils.clamp((ground(pos.x, pos.z) - ground(pos.x + ax * 3, pos.z + az * 3)) / 3, -.5, .5);
+    if (st.crash > 0) { st.crash -= dt; if (st.crash <= 0) { st.crash = 0; $('flash').textContent = ''; const r = games.respawn(); if (r) player.set(r.at, { face: r.face, bike: true }); } }
+    else if (!frozen) {
+      const dist = st.v * dt;
+      dx = ax * dist; dz = az * dist; pedal += dt * (f > .15 ? 4 + st.v * .5 : 0);
+      vehicles[ride]?.spin(dist);
+    }
+    lean += (-steer * Math.min(1, Math.abs(st.v) / 8) * .45 - lean) * Math.min(1, dt * 8);
+    dx ||= 0; dz ||= 0; s = 0; fw = st.v < 0 ? -1 : 1;
+  } else {
+    dx = (Math.sin(yaw) * f + Math.cos(yaw) * s) * v; dz = (-Math.cos(yaw) * f + Math.sin(yaw) * s) * v; lean = 0;
   }
-  const fw = player.bike && !flying ? (speed > 0 ? 1 : 0) : f;
-  const dx = (Math.sin(yaw) * fw + Math.cos(yaw) * s) * v, dz = (-Math.cos(yaw) * fw + Math.sin(yaw) * s) * v;
   const nx = THREE.MathUtils.clamp(pos.x + dx, 1, S - 1), nz = THREE.MathUtils.clamp(pos.z + dz, 1 - S, -1);
   const ox = pos.x, oz = pos.z;
-  if (flying || !solid.has(key(nx, pos.z))) pos.x = nx;
-  if (flying || !solid.has(key(pos.x, nz))) pos.z = nz;
+  let hit = false;
+  if (flying || !solid.has(key(nx, pos.z))) pos.x = nx; else hit = true;
+  if (flying || !solid.has(key(pos.x, nz))) pos.z = nz; else hit = true;
+  if (riding && !st.crash) {
+    if (hit) { if (st.v > 8) crash(); else st.v *= .6; }
+    for (const o of track.rocks) if (Math.hypot(o.x - pos.x, o.z - pos.z) < o.r && st.y - ground(o.x, o.z) < o.h) { if (st.v > 4) crash(); else { st.v = 0; pos.x = ox; pos.z = oz; } break; }
+    const ax = Math.sin(yaw), az = -Math.cos(yaw);
+    const slope = THREE.MathUtils.clamp((ground(pos.x, pos.z) - ground(pos.x + ax * 3, pos.z + az * 3)) / 3, -.5, .5);
+    if (!st.crash && !frozen) {
+      const before = st.air;
+      const impact = step(st, RIDES[ride], dt, { throttle: f, slope, ground: surface(pos.x, pos.z), offroad: !track.onTrail(pos.x, pos.z) && !map.onRoad(pos.x, pos.z) });
+      if (impact > 5.5) crash(); else if (before > .5 && !st.air) { $('flash').textContent = `Sprung! ${before.toFixed(1)} s`; flashFor = 1.2; sound(660, 990); }
+    } else st.y = surface(pos.x, pos.z);
+  }
   alt = THREE.MathUtils.clamp(alt + ((keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0)) * 50 * dt, 10, 600);
-  camera.position.set(pos.x, ground(pos.x, pos.z) + (flying ? alt : 1.7), pos.z);
+  const feet = riding ? st.y : ground(pos.x, pos.z);
+  camera.position.set(pos.x, feet + (flying ? alt : 1.7), pos.z);
   camera.rotation.set(flying && !pitch ? -0.35 : -pitch, -yaw, 0, 'YXZ');
   player.y = camera.position.y;
   const mx = pos.x - ox, mz = pos.z - oz, moved = Math.hypot(mx, mz);
-  if (moved > 0.001) heading = fw < 0 ? yaw : Math.atan2(mx, -mz); else if (!f) heading += Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)) * Math.min(1, dt * 3);
+  if (riding) heading = yaw;
+  else if (moved > 0.001) heading = fw < 0 ? yaw : Math.atan2(mx, -mz); else if (!f) heading += Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)) * Math.min(1, dt * 3);
   avatar.root.visible = third && !flying && !tour;
-  avatar.root.position.set(pos.x, ground(pos.x, pos.z), pos.z);
-  avatar.update(dt, moved / Math.max(dt, 1e-3), heading);
+  avatar.root.position.set(pos.x, feet, pos.z);
+  avatar.update(dt, riding ? 0 : moved / Math.max(dt, 1e-3), heading);
+  for (const k in vehicles) vehicles[k].group.visible = riding && k === ride;
+  if (riding && !vehicles[ride]) { vehicles[ride] = vehicle(THREE, ride); avatar.root.add(vehicles[ride].group); }
+  avatar.ride(riding ? ride : null, pedal, st.air > .15);
+  avatar.root.rotation.order = 'YXZ';
+  if (riding) {
+    const ax = Math.sin(yaw), az = -Math.cos(yaw), tip = st.air ? Math.atan2(st.vy, Math.max(4, st.v)) * .6 : Math.atan2(surface(pos.x + ax * .6, pos.z + az * .6) - surface(pos.x - ax * .6, pos.z - az * .6), 1.2);
+    avatar.root.rotation.y = -yaw;
+    avatar.root.rotation.x = st.crash ? -Math.min(1.5, (1.8 - st.crash) * 5) : tip;
+    avatar.root.rotation.z = st.crash ? Math.min(1.2, (1.8 - st.crash) * 3) : lean;
+  } else avatar.root.rotation.x = avatar.root.rotation.z = 0;
   if (avatar.root.visible) { // Kamera hinter der Figur, vor Wänden näher ran
-    const fx = Math.sin(yaw), fz = -Math.cos(yaw), want = 4.8;
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw), want = riding ? 5.4 + Math.abs(st.v) * .06 : 4.8;
     let d = 0.6; while (d < want && !solid.has(key(pos.x - fx * (d + 0.4), pos.z - fz * (d + 0.4)))) d += 0.2;
     const cx = pos.x - fx * d, cz = pos.z - fz * d;
-    camera.position.set(cx, Math.max(ground(cx, cz) + 0.4, ground(pos.x, pos.z) + 2.1 + d * 0.16 + pitch * 2.5), cz);
-    camera.rotation.set(-0.12 - pitch * 0.7, -yaw, 0, 'YXZ');
+    camera.position.set(cx, Math.max(ground(cx, cz) + 0.9, feet + 2.1 + d * 0.16 + pitch * 2.5), cz);
+    const tilt = riding ? THREE.MathUtils.clamp((ground(pos.x + fx * 8, pos.z + fz * 8) - ground(pos.x, pos.z)) / 8, -.4, .25) * .7 : 0;
+    camTilt += (tilt - camTilt) * Math.min(1, dt * 4);
+    camera.rotation.set(-0.12 + camTilt - pitch * 0.7, -yaw, 0, 'YXZ');
   }
+  const fov = (camera.aspect < 1 ? 88 : 70) + (riding ? Math.max(0, st.v - 7) * .9 : 0);
+  if (Math.abs(camera.fov - fov) > .1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+  $('speedo').textContent = riding ? `${Math.round(Math.abs(st.v) * 3.6)} km/h` : '';
+  if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
   train?.(dt); glide(dt); sky.update(dt);
   let goal; try { goal = games.update(dt); } catch (e) { console.error(e); } // ein Spielfehler soll nie das Bild einfrieren
@@ -414,5 +507,5 @@ renderer.setAnimationLoop(now => {
   for (const c of coins) if (c.visible) mm.fillRect(c.position.x * k - 3, 340 + c.position.z * k - 3, 6, 6);
   mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#d22';
   mm.beginPath(); mm.moveTo(0, -10); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.fill(); mm.restore();
-  renderer.render(scene, camera);
+  if (!window.norender) renderer.render(scene, camera);
 });
