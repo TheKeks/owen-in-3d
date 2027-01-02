@@ -45,6 +45,13 @@ body.riding #jump{display:block}
 #speedo{position:fixed;left:24px;bottom:160px;font:700 22px system-ui;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
 #flash{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 32px system-ui;color:#fff;text-shadow:0 2px 8px #000;pointer-events:none}
 @media(pointer:fine){#speedo{bottom:40px}#jump{bottom:40px}}
+#weather{display:flex;gap:3px}#weather button{padding:3px 0}
+.box{background:#101c2ccc;color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid #ffffff2a}
+#map{background:#fffd}
+#hud button,#hud select,#game button{background:#ffffff1f;color:#fff;border:1px solid #ffffff33;border-radius:8px;padding:5px}
+#hud select option{color:#222}
+#hud #modes button.on,#hud #weather button.on{background:#6a3df0;border-color:#b9a4ff}
+@media(pointer:coarse){#hud:not(.open) #weather{display:none}}
 #hint{font-size:20px;display:inline-block;line-height:1}
 @media(orientation:landscape) and (max-height:500px){#hud{gap:3px;padding:6px}#hud b{display:none}#updown{bottom:40px;right:270px}#map{width:100px;height:100px}#credit{font-size:9px}#intro h1{font-size:19px}}
 #map.big{width:min(92vw,80vh);height:min(92vw,80vh);right:4vw;top:8vh;z-index:5}
@@ -54,15 +61,17 @@ body.riding #jump{display:block}
 <body>
 <div id="hud" class="box">
   <b id="title">Owen lädt …</b>
-  <select id="places"><option value="">Springe zu …</option></select>
+  <select id="places" class="more"><option value="">Springe zu …</option></select>
   <select id="games"><option value="">Minispiele …</option></select>
   <div id="modes"><button class="on" title="Zu Fuß">🚶</button><button data-ride="mtb" title="Mountainbike">🚵</button><button data-ride="scooter" title="E-Scooter">🛴</button></div>
-  <button id="fly">Fliegen<span class="keys"> (F)</span></button>
+  <button id="fly" class="more">Fliegen<span class="keys"> (F)</span></button>
   <label class="more">Uhrzeit <input id="time" type="range" min="0" max="23.75" step="0.25" value="12"></label>
-  <button class="more" id="now">🕒 Echte Uhrzeit</button>
+  <select class="more" id="season"><option value="">Jahreszeit: wie jetzt</option><option value="fruehling">Frühling</option><option value="sommer">Sommer</option><option value="herbst">Herbst</option><option value="winter">Winter</option></select>
+  <div class="more" id="weather"><button data-w="klar" title="Klar">☀️</button><button data-w="wolken" title="Wolken">☁️</button><button data-w="nebel" title="Nebel">🌫️</button><button data-w="regen" title="Regen">🌧️</button><button data-w="schnee" title="Schnee">❄️</button></div>
+  <button class="more" id="now">🕒 Wie jetzt</button>
   <span id="clock"></span>
-  <span id="coins"></span>
-  <button id="view">👁 Ich-Ansicht</button>
+  <span id="coins" class="more"></span>
+  <button id="view" class="more">👁 Ich-Ansicht</button>
   <button id="menu">⚙️ Mehr</button>
   <button class="more" id="mute">🔊 Ton an</button>
   <button class="more" id="help">❓ Hilfe</button>

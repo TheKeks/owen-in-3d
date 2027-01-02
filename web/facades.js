@@ -96,27 +96,32 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
   rg.setAttribute('position', new THREE.BufferAttribute(roofs, 3)); rg.setAttribute('color', new THREE.BufferAttribute(roofCol, 3)); rg.computeVertexNormals();
   const rm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   rm.onBeforeCompile = sh => {
+    sh.uniforms.snow = snow;
     sh.vertexShader = 'varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
-    sh.fragmentShader = 'varying vec3 vP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform float snow; varying vec3 vP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   float near = 1.0 - smoothstep(0.04, 0.16, fwidth(vP.y));
   float row = fract(vP.y / 0.28), tile = fract((vP.x + vP.z) / 0.3 + step(0.5, fract(vP.y / 0.56)) * 0.5);
-  diffuseColor.rgb *= 1.0 - near * (0.3 * step(row, 0.18) + 0.14 * step(tile, 0.12));`);
+  diffuseColor.rgb *= 1.0 - near * (0.3 * step(row, 0.18) + 0.14 * step(tile, 0.12));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snow * 0.8);`);
   };
   scene.add(new THREE.Mesh(rg, rm));
 }
 
 // feines Korn für Boden und Straßen, damit es aus der Nähe nicht verschwimmt
-export function grain(material, strength) {
+export const snow = { value: 0 };
+export function grain(material, strength, cover = 0.85) {
   material.onBeforeCompile = sh => {
+    sh.uniforms.snow = snow;
     sh.vertexShader = 'varying vec3 vG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
-    sh.fragmentShader = `varying vec3 vG;
+    sh.fragmentShader = `uniform float snow; varying vec3 vG;
 float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   float gf = 1.0 - smoothstep(0.03, 0.25, fwidth(vG.x) + fwidth(vG.z));
-  diffuseColor.rgb *= 1.0 + gf * ${strength.toFixed(2)} * (gn(vG.xz * 9.0) + gn(vG.xz * 2.3) - 1.0);`);
+  diffuseColor.rgb *= 1.0 + gf * ${strength.toFixed(2)} * (gn(vG.xz * 9.0) + gn(vG.xz * 2.3) - 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), snow * ${cover.toFixed(2)} * (0.9 + 0.2 * gn(vG.xz * 0.15)));`);
   };
-  material.customProgramCacheKey = () => 'grain' + strength;
+  material.customProgramCacheKey = () => 'grain' + strength + '/' + cover;
   return material;
 }

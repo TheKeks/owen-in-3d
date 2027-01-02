@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { initGames } from './games.js';
-import { facades, grain } from './facades.js';
+import { facades, grain, snow } from './facades.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
 import { createLife } from './life.js';
@@ -59,6 +59,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 2), amb = new THREE.HemisphereL
 scene.add(sun, amb);
 
 // x = Ost, z = -Nord
+let terrainMat;
 function ground(x, z) {
   const c = THREE.MathUtils.clamp(x / STEP, 0, N - 1.001), r = THREE.MathUtils.clamp(-z / STEP, 0, N - 1.001);
   const i = c | 0, j = r | 0, u = c - i, v = r - j, h = (a, b) => H[b * N + a];
@@ -72,16 +73,16 @@ function ground(x, z) {
   g.computeVertexNormals();
   const tex = new THREE.TextureLoader().load('data/ortho.jpg');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ map: tex }), 0.35)));
+  scene.add(new THREE.Mesh(g, grain(terrainMat = new THREE.MeshLambertMaterial({ map: tex }), 0.35)));
 }
-function mesh(data, color) {
+function mesh(data, color, cover = 0.45) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), 0.3)));
+  scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), 0.3, cover)));
 }
 const glow = { value: 0 }; // abends leuchten die Fenster
 facades({ THREE, scene, walls, roofs, glow });
-let cloudMat;
+let cloudMat, crownMat;
 { // Wolken
   const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
   const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
@@ -124,7 +125,7 @@ const track = (() => { // Teck-Trail vom Gipfel Richtung Städtle
 }
 track.build(THREE, scene);
 { // Bäume
-  const n = trees.length / 4, crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
+  const n = trees.length / 4, crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), crownMat = new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
   const o = new THREE.Object3D();
   for (let i = 0; i < n; i++) {
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
@@ -335,9 +336,16 @@ stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); move(e); };
 stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) move(e); };
 stick.onpointerup = stick.onpointercancel = () => { joy.x = joy.y = 0; knob.style.transform = ''; };
 
-const sky = createSky({ THREE, scene, camera, sun, amb, glow, clouds: cloudMat, info: $('clock') });
+// Jahreszeit: Farben von Bäumen und Wiesen, Schneedecke
+function season(name) {
+  const [crown, land] = { fruehling: [0x74ab48, 0xf4fff0], sommer: [0x4d7a38, 0xffffff], herbst: [0xb8742a, 0xffe2b8], winter: [0x6e6454, 0xc9c4b6] }[name];
+  crownMat.color.set(crown); terrainMat.color.set(land);
+}
+const sky = createSky({ THREE, scene, camera, sun, amb, glow, clouds: cloudMat, info: $('clock'), snow, season });
+for (const b of $('weather').children) b.onclick = () => { sky.weather(b.dataset.w); for (const o of $('weather').children) o.classList.toggle('on', o === b); };
+$('season').onchange = e => { sky.season(e.target.value || null); e.target.blur(); };
 $('time').oninput = e => sky.set(+e.target.value);
-$('now').onclick = e => { sky.set(null); e.target.blur(); };
+$('now').onclick = e => { sky.set(null); sky.season(null); sky.weather(null); $('season').value = ''; for (const o of $('weather').children) o.classList.remove('on'); e.target.blur(); };
 
 const life = createLife({ THREE, scene, map, ground, walls, roofs, mobile });
 $('mute').onclick = e => { e.target.textContent = life.toggle() ? '🔇 Ton aus' : '🔊 Ton an'; e.target.blur(); };
