@@ -130,6 +130,8 @@ def tri_polygon(rings):
     idx = earcut.triangulate_float64(pts[:, keep].astype(np.float64), ends)
     return [pts[i] for i in idx]
 
+PARTS = []  # je Gebäude: Wand von/bis, Dach von/bis, amtliche Funktion
+mark = [0, 0]
 def buildings(raw, hmin):
     roof, wall = [], []
     gml = "{http://www.opengis.net/gml}"
@@ -154,9 +156,48 @@ def buildings(raw, hmin):
                         seen.add(key)
                         for p in tri_polygon(rings):
                             target.append((p[0] - E0, p[2] - hmin, -(p[1] - N0)))
+                elif tag == "Building":
+                    fn = next((c.text for c in el if isinstance(c.tag, str) and c.tag.endswith("}function")), "") or ""
+                    if len(roof) > mark[1]:
+                        PARTS.append((mark[0], len(wall), mark[1], len(roof), fn))
+                    mark[:] = [len(wall), len(roof)]
                 elif tag in ("cityObjectMember",):
                     el.clear()
     return np.array(wall, np.float32).reshape(-1, 3), np.array(roof, np.float32).reshape(-1, 3)
+
+def vanished(raw, wall, roof, photo, tiles, out):
+    """Häuser aussortieren, die Luftbild oder Höhenmodell nicht mehr zeigen; Masten merken."""
+    dom = [(np.array(i, np.float32), l - E0, t - N0, px) for i, l, t, px in georef_images(raw, "ndom")]
+    def height(x, n):
+        v = [a[int((t - n) / px), int((x - l) / px)] for a, l, t, px in dom if 0 <= (t - n) / px < a.shape[0] and 0 <= (x - l) / px < a.shape[1]]
+        return float(v[0]) if v else np.nan
+    O = np.asarray(Image.open(photo).convert("RGB")).astype(np.float32); s = O.shape[0] / SIZE; cache = {}
+    def color(x, n):
+        k = (int(x // 256), int(n // 256))
+        if k not in cache:
+            f = tiles / f"{k[0]}_{k[1]}.jpg"; cache[k] = np.asarray(Image.open(f).convert("RGB")).astype(np.float32) if f.exists() else None
+        t = cache[k]
+        return O[min(len(O) - 1, int((SIZE - n) * s)), min(len(O) - 1, int(x * s))] if t is None else t[min(1023, int(((k[1] + 1) * 256 - n) * 4)), min(1023, int((x - k[0] * 256) * 4))]
+    w = np.array([[i, j, 8 - i - j] for i in range(1, 7) for j in range(1, 8 - i)]) / 8
+    kw, kr, rows = np.ones(len(wall), bool), np.ones(len(roof), bool), []
+    for w0, w1, r0, r1, fn in PARTS:
+        t = roof[r0:r1].reshape(-1, 3, 3)
+        ab, ac = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]; area = np.abs(ab[:, 0] * ac[:, 2] - ac[:, 0] * ab[:, 2]) / 2
+        p = np.einsum("kv,tvc->tkc", w, t[area > .2]).reshape(-1, 3)
+        if not len(p):
+            continue
+        p = p[:: max(1, len(p) // 200)]
+        h = np.array([height(a[0], -a[2]) for a in p]); c = np.array([color(a[0], -a[2]) for a in p])
+        green = float(((c[:, 1] > c[:, 0] * 1.03) & (c[:, 1] > c[:, 2] * 1.03)).mean()); med = float(np.nanmedian(h)) if np.isfinite(h).any() else -1
+        x, n = p[:, 0].mean(), -p[:, 2].mean(); body = float(roof[r0:r1, 1].max() - wall[w0:w1, 1].min()) if w1 > w0 else 0
+        rough = float(c.mean(1).std())
+        rows.append([round(float(x), 1), round(float(n), 1), round(float(area.sum())), round(body, 1), round(med, 1), round(green, 2), round(rough, 1), fn])
+        mast = area.sum() < 30 and len(t) > 14 and body > 12
+        if mast or (0 <= med < 1.5 and area.sum() > 8) :
+            kw[w0:w1] = False; kr[r0:r1] = False; rows[-1].append("mast" if mast else "weg")
+    (out / "pruefung.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+    print("entfernt:", sum(len(r) > 8 for r in rows), "von", len(rows))
+    return wall[kw], roof[kr]
 
 def trees(raw, hmin, h, blocked):
     out = []
@@ -364,6 +405,7 @@ def main():
     wall, roof = buildings(args.raw, hmin)
     if not len(roof):
         sys.exit("keine Gebäude gefunden")
+    wall, roof = vanished(args.raw, wall, roof, args.out / "ortho.jpg", args.out / "boden", args.out)
     wall.tofile(args.out / "walls.bin"); roof.tofile(args.out / "roofs.bin")
     roof_colors(roof, args.out / "ortho.jpg", args.out / "dachfarbe.bin")
     tr = trees(args.raw, hmin, h, footprint_mask(wall, roof))
