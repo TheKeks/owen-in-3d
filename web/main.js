@@ -350,7 +350,7 @@ $('now').onclick = e => { sky.set(null); sky.season(null); sky.weather(null); $(
 const life = createLife({ THREE, scene, map, ground, walls, roofs, mobile });
 $('mute').onclick = e => { e.target.textContent = life.toggle() ? '🔇 Ton aus' : '🔊 Ton an'; e.target.blur(); };
 // Spielfigur: Aussehen und Name aus dem Startbildschirm, nichts wird gespeichert
-const avatar = createAvatar({ THREE, scene });
+const avatar = createAvatar({ THREE, scene, check: true });
 let third = true, heading = 0, camTilt = 0, flashFor = 0;
 const dress = () => avatar.style({ shirt: $('c-shirt').value, pants: $('c-pants').value, hair: $('c-hair').value, skin: $('c-skin').value });
 for (const id of ['c-shirt', 'c-pants', 'c-hair', 'c-skin']) $(id).oninput = dress;

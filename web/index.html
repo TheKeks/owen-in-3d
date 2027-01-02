@@ -46,10 +46,6 @@ body.riding #jump{display:block}
 #flash{position:fixed;left:0;right:0;top:42%;text-align:center;font:800 32px system-ui;color:#fff;text-shadow:0 2px 8px #000;pointer-events:none}
 @media(pointer:fine){#speedo{bottom:40px}#jump{bottom:40px}}
 #weather{display:flex;gap:3px}#weather button{padding:3px 0}
-.box{background:#101c2ccc;color:#fff;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid #ffffff2a}
-#map{background:#fffd}
-#hud button,#hud select,#game button{background:#ffffff1f;color:#fff;border:1px solid #ffffff33;border-radius:8px;padding:5px}
-#hud select option{color:#222}
 #hud #modes button.on,#hud #weather button.on{background:#6a3df0;border-color:#b9a4ff}
 @media(pointer:coarse){#hud:not(.open) #weather{display:none}}
 #hint{font-size:20px;display:inline-block;line-height:1}
@@ -66,7 +62,7 @@ body.riding #jump{display:block}
   <div id="modes"><button class="on" title="Zu Fuß">🚶</button><button data-ride="mtb" title="Mountainbike">🚵</button><button data-ride="scooter" title="E-Scooter">🛴</button></div>
   <button id="fly" class="more">Fliegen<span class="keys"> (F)</span></button>
   <label class="more">Uhrzeit <input id="time" type="range" min="0" max="23.75" step="0.25" value="12"></label>
-  <select class="more" id="season"><option value="">Jahreszeit: wie jetzt</option><option value="fruehling">Frühling</option><option value="sommer">Sommer</option><option value="herbst">Herbst</option><option value="winter">Winter</option></select>
+  <select class="more" id="season"><option value="">Jahreszeit: Standard</option><option value="fruehling">Frühling</option><option value="sommer">Sommer</option><option value="herbst">Herbst</option><option value="winter">Winter</option></select>
   <div class="more" id="weather"><button data-w="klar" title="Klar">☀️</button><button data-w="wolken" title="Wolken">☁️</button><button data-w="nebel" title="Nebel">🌫️</button><button data-w="regen" title="Regen">🌧️</button><button data-w="schnee" title="Schnee">❄️</button></div>
   <button class="more" id="now">🕒 Wie jetzt</button>
   <span id="clock"></span>
@@ -82,7 +78,7 @@ body.riding #jump{display:block}
   <h1>Owen in 3D</h1>
   <p>Das Städtle und die Teck zum Rumlaufen, Fliegen und Zocken.</p>
   <div id="creator"><input id="name" maxlength="14" placeholder="Dein Spielername" autocomplete="off">
-  <div><label>Shirt<input type="color" id="c-shirt" value="#6a3df0"></label><label>Hose<input type="color" id="c-pants" value="#2b3a55"></label><label>Haare<input type="color" id="c-hair" value="#5a3a22"></label><label>Haut<input type="color" id="c-skin" value="#e8b998"></label></div>
+  <div><label>Shirt<input type="color" id="c-shirt" value="#3f7a55"></label><label>Hose<input type="color" id="c-pants" value="#44618c"></label><label>Haare<input type="color" id="c-hair" value="#d9b56a"></label><label>Haut<input type="color" id="c-skin" value="#eab896"></label></div>
   <button id="random">🎲 Zufall</button><small>Nichts wird gespeichert: Seite zu, Figur weg.</small></div>
   <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>🚵 🛴 oben links: aufsteigen. Vorne = Gas, hinten = bremsen, ⤴ = springen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
   <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>Fahrrad / Scooter: oben links, Leertaste = springen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>

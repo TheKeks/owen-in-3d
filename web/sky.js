@@ -6,14 +6,12 @@ export function createSky({ THREE, scene, camera, sun, amb, glow, clouds, info, 
   let manual = null, weather = null, drops = null, chosen = null, chosenSeason = null;
   const PRESETS = { klar: { cloud_cover: 5 }, wolken: { cloud_cover: 85 }, nebel: { cloud_cover: 90, fog: true }, regen: { cloud_cover: 100, precipitation: 2 }, schnee: { cloud_cover: 95, snowfall: 1, cover: true } };
   const eff = () => chosen ? PRESETS[chosen] : weather;
-  const seasonNow = () => { const m = +new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', month: 'numeric' }).format(new Date()); return ['winter', 'fruehling', 'sommer', 'herbst'][Math.floor((m % 12) / 3)]; };
   function fall() { // Regen oder Schneeflocken passend zum Wetter, dazu Nebel und Schneedecke
     const w = eff();
     if (drops) { scene.remove(drops.p); drops = null; }
     if (w && (w.precipitation > 0 || w.snowfall > 0)) drops = precipitation(w.snowfall > 0);
     scene.fog.near = w?.fog ? 10 : 600; scene.fog.far = w?.fog ? 240 : 3500;
-    const name = chosenSeason || seasonNow();
-    season(name); snow.value = w?.cover || (!chosen && w?.snowfall > 0) ? 1 : 0;
+    season(chosenSeason || 'sommer'); // ohne Auswahl die ursprünglichen Farben snow.value = w?.cover || (!chosen && w?.snowfall > 0) ? 1 : 0;
   }
   function apply() {
     const now = new Date(), utc = now.getUTCHours() + now.getUTCMinutes() / 60, clock = berlin(), t = manual ?? clock;
