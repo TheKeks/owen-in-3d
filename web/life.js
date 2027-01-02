@@ -96,7 +96,7 @@ export function createLife({ THREE, scene, map, ground, mobile }) {
         advance(m, m.speed * dt);
         const w = width[m.l.t] || 0, q = where(m.l, m.s, m.side * (w / 2 + .7));
         m.a.root.visible = !(night && m.side > 0); // nachts ist weniger los
-        m.a.root.position.set(q.x, ground(q.x, q.z), q.z);
+        m.a.root.position.set(q.x, ground(q.x, q.z) + .18, q.z);
         if (m.a.root.visible && Math.hypot(q.x - x, q.z - z) < 70) m.a.update(dt, m.speed, Math.atan2(q.ux * m.dir, -q.uz * m.dir));
       }
       for (const c of cars) {

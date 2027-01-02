@@ -195,7 +195,7 @@ export function buildStreets({ THREE, scene, map, ground, built, key, grain }) {
   });
   for (const { color, rank, pos } of layers.values()) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const m = grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -rank, polygonOffsetUnits: -rank * 4 }), rank > 7 ? 0.12 : 0.22, 0.45);
+    const m = grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -rank * 3 }), rank > 7 ? 0.12 : 0.22, 0.45, ...(color === 0xb4afa6 || rank === 2 ? ['pflaster', 2] : rank === 1 || color === 0x6b6a68 ? ['kies', 1.6] : rank < 8 ? ['asphalt', 3.2] : [null, 2]), THREE);
     scene.add(new THREE.Mesh(g, m));
   }
 }

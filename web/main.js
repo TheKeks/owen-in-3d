@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { initGames } from './games.js';
 import { facades, grain, snow } from './facades.js';
 import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './world.js';
-import { splitTeck, buildTeck } from './teck.js';
+import { splitTeck, buildTeck, surface as surfaceOf } from './teck.js';
 import { splitChurch, buildChurch } from './church.js';
 import { createBoden } from './boden.js';
 import { kindStyles, resolveStyles, buildLandmarks } from './landmarks.js';
 import { buildDetails, mapTrees } from './details.js';
 import { buildNeubau } from './neubau.js';
 import { createBake } from './bake.js';
+import { buildRails, railcar } from './rails.js';
 import { createGfx } from './gfx.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
@@ -166,7 +167,7 @@ track.build(THREE, scene);
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
     o.position.set(x, y + h * 0.6, z); o.scale.set(h * 0.28, h * 0.42, h * 0.28); o.updateMatrix(); crown.setMatrixAt(i, o.matrix);
   }
-  const trunk = trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshLambertMaterial({ color: 0x6b4a2f }), n);
+  const trunk = trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.7, 1, 8), surfaceOf(THREE, 0x7a6450, 'stone', 'rinde', 1.4), n);
   for (let i = 0; i < n; i++) {
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
     o.position.set(x, y + h * 0.2, z); o.scale.set(h * 0.07, h * 0.4, h * 0.07); o.updateMatrix(); trunk.setMatrixAt(i, o.matrix);
@@ -200,10 +201,19 @@ for (const way of map.roads) for (let k = 1; k < way.p.length; k++) {
 }
 map.onRoad = (x, z) => roadCells.has(Math.floor(x / 3) * 10000 + Math.floor(-z / 3));
 
+// Wo Belag liegt (1-m-Raster, ein Bit je Feld), damit Füße und Räder auf der Straße stehen statt darin
+const pavedBits = new Uint8Array(S * S / 8 + 1);
+{ const W = { primary: 3.5, secondary: 3.3, tertiary: 2.9, residential: 2.5, unclassified: 2.3, service: 1.6, track: 1.2, footway: .9, path: .55, steps: .9 }, walk = /primary|secondary|tertiary|residential|unclassified/;
+  for (const w of map.roads) { const h = (W[w.t] || 1) + (walk.test(w.t) ? 1.5 : 0);
+    for (let i = 1; i < w.p.length; i++) { const [a, c] = w.p[i - 1], [e, f] = w.p[i], l = Math.hypot(e - a, f - c) || 1, m = Math.ceil(l / .8);
+      for (let k = 0; k <= m; k++) for (let o = -h; o <= h; o += .7) { const x = a + (e - a) * k / m - (f - c) / l * o | 0, n = c + (f - c) * k / m + (e - a) / l * o | 0; if (x >= 0 && n >= 0 && x < S && n < S) { const b = n * S + x; pavedBits[b >> 3] |= 1 << (b & 7); } } } } }
+const paved = (x, z) => { const b = (-z | 0) * S + (x | 0); return (pavedBits[b >> 3] >> (b & 7)) & 1 ? .19 : 0; };
+let footLift = 0;
+
 // Teckbahn: Gleise aneinanderhängen und einen Zug darauf pendeln lassen
 let train = null;
 { const rails = (map.rails || []).filter(r => !r.siding), len = p => p.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
-  ribbons((map.rails || []).map(r => ({ p: r.p })), () => 2.6, 0x4a3f38, 0.45);
+  const bahn = bake.build(() => buildRails({ THREE, scene, map, ground, grain }));
   let line = [];
   for (const r of rails) { // längste zusammenhängende Strecke suchen
     let path = r.p.slice(); const used = new Set([r]);
@@ -215,9 +225,7 @@ let train = null;
     if (len(path) > len(line)) line = path;
   }
   if (len(line) > 200) {
-    const total = len(line), cars = [0, 1, 2].map(() => {
-      const g = new THREE.Group(); g.name = 'zug'; const box = (w, h, d, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: .15 })); m.position.y = y; g.add(m); };
-      box(3, 2.6, 16, 0xc8102e, 2); box(3.05, 0.8, 14.5, 0x1b2430, 2.5); box(2.6, 0.4, 15.5, 0xdddddd, 3.5); scene.add(g); return g; });
+    const total = len(line), cars = [[-1], [1]].map(cab => railcar(THREE, scene, cab));
     const at = s => { s = THREE.MathUtils.clamp(s, 0, total);
       for (let i = 1; i < line.length; i++) { const [ax, an] = line[i - 1], [bx, bn] = line[i], d = Math.hypot(bx - ax, bn - an);
         if (s <= d || i === line.length - 1) { const t = d ? s / d : 0; return [ax + (bx - ax) * t, -(an + (bn - an) * t), Math.atan2(bx - ax, -(bn - an))]; } s -= d; } };
@@ -232,7 +240,8 @@ let train = null;
         if (stop >= 0 && near < 80 && (before - stop) * (s - stop) < 0) wait = 6;
         if (s > total - 30 || s < 30) { dir = -dir; wait = 4; s = THREE.MathUtils.clamp(s, 30, total - 30); }
       }
-      cars.forEach((c, i) => { const [x, z, a] = at(s + (i - 1) * 16.6); c.position.set(x, ground(x, z) + .3, z); c.rotation.y = a; });
+      cars.forEach((c, i) => { const [x, z] = at(s + (i - .5) * 15.9), [x0, z0] = at(s + (i - .5) * 15.9 - 5), [x1, z1] = at(s + (i - .5) * 15.9 + 5), y = bahn.top(x, -z) ?? ground(x, z) + .5, y0 = bahn.top(x0, -z0) ?? y, y1 = bahn.top(x1, -z1) ?? y;
+        c.position.set((x0 + x1) / 2, c.userData.y = c.userData.y === undefined || Math.abs(c.userData.y - y) > 3 ? y : c.userData.y + (y - c.userData.y) * .1, (z0 + z1) / 2); c.rotation.set(Math.atan2(y0 - y1, 10) * -1, Math.atan2(x0 - x1, z0 - z1) + Math.PI, 0, 'YXZ'); });
     };
   }
 }
@@ -531,7 +540,8 @@ renderer.setAnimationLoop(now => {
   if (riding) heading = yaw;
   else if (moved > 0.001) heading = fw < 0 ? yaw : Math.atan2(mx, -mz); else if (!f) heading += Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)) * Math.min(1, dt * 3);
   avatar.root.visible = third && !flying && !tour;
-  avatar.root.position.set(pos.x, feet, pos.z);
+  footLift += (paved(pos.x, pos.z) - footLift) * Math.min(1, dt * 14);
+  avatar.root.position.set(pos.x, feet + footLift, pos.z);
   avatar.update(dt, riding ? 0 : moved / Math.max(dt, 1e-3), heading);
   for (const k in vehicles) vehicles[k].group.visible = riding && k === ride;
   if (riding && !vehicles[ride]) { vehicles[ride] = vehicle(THREE, ride); avatar.root.add(vehicles[ride].group); }

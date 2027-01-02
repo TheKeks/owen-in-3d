@@ -17,7 +17,7 @@ export function buildDetails({ THREE, scene, map, ground, solid, built, key, mob
   const nearWay = (x, n) => { let b = [1e9, 0, 1]; for (const w of map.roads) for (let i = 1; i < w.p.length; i++) { const [a, c] = w.p[i - 1], [e, f] = w.p[i]; if (Math.min(Math.abs(a - x), Math.abs(e - x)) > 60) continue; const dx = e - a, dn = f - c, t = Math.max(0, Math.min(1, ((x - a) * dx + (n - c) * dn) / (dx * dx + dn * dn || 1))), px = a + dx * t - x, pn = c + dn * t - n, d = Math.hypot(px, pn); if (d < b[0]) b = [d, px, pn]; } return b; };
 
   // Linien: Mauern, Zäune, Hecken
-  const stone = surface(THREE, 0xb7ac94, 'stone'), rough = surface(THREE, 0xa08a66, 'stone'), plain = lam(0xb5b1a8);
+  const stone = surface(THREE, 0xb7ac94, 'stone'), rough = surface(THREE, 0xa89672, 'stone', 'bruchstein', 2), plain = lam(0xb5b1a8);
   const blocks = { wall: [], retaining_wall: [], city_wall: [] }, posts = [], rails = [], leaves = [], body = [];
   for (const s of map.shapes || []) {
     if (!/wall|fence|hedge/.test(s.t) || (s.p[0][0] > 3600 && s.p[0][0] < 3740 && s.p[0][1] > 1750 && s.p[0][1] < 1890)) continue; // Burg Teck ist eigens gebaut

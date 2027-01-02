@@ -1,3 +1,4 @@
+import { tex, DET, SLOPE_UV, addRelief } from './textures.js';
 // Fassaden und Dächer: je Gebäude eigene Farbe und Stil, Fenster sauber auf jede Wand verteilt
 export function facades({ THREE, scene, walls, roofs, glow, styles = [], roofColors }) {
   const rnd = n => Math.abs(Math.sin(n * 91.7 + 3.1) * 43758.5453) % 1;
@@ -55,10 +56,10 @@ export function facades({ THREE, scene, walls, roofs, glow, styles = [], roofCol
   geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = sh => {
-    sh.uniforms.glow = glow;
+    sh.uniforms.glow = glow; sh.uniforms.tPutz = tex(THREE, 'putz'); sh.uniforms.tHolz = tex(THREE, 'holz'); sh.uniforms.tStein = tex(THREE, 'bruchstein');
     sh.vertexShader = 'attribute vec4 aF, aLow, aTim, aShu; attribute float aS; varying vec4 vF, vLow, vTim, vShu; varying float vS;\n' +
       sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = aF; vS = aS; vLow = aLow; vTim = aTim; vShu = aShu;');
-    sh.fragmentShader = `uniform float glow; varying vec4 vF, vLow, vTim, vShu; varying float vS;
+    sh.fragmentShader = `${DET}uniform sampler2D tPutz, tHolz, tStein; uniform float glow; varying vec4 vF, vLow, vTim, vShu; varying float vS;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e-4; vec2 a = 1.0 - smoothstep(-w, w, d); return a.x * a.y; }
 ` + sh.fragmentShader
@@ -74,7 +75,10 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
   float gable = step(eave + 0.3, h) * step(6.0, W) * step(3.0, eave);
   if (gable > 0.5) { p = vec2(u - W * 0.5, h - eave - 1.15); ww = 0.4; wh = 0.48; inWall = 1.0; ci = 99.0; }
   float door = step(fl, 0.5) * step(3.4, W) * step(3.0, eave) * step(fract(seed * 71.0 + W), 0.4) * step(abs(ci - floor(fract(seed * 7.0 + W * 0.13) * cols)), 0.1) * (1.0 - gable);
-  vec3 wall = (h < vLow.w ? vLow.rgb : diffuseColor.rgb) * (0.94 + 0.12 * hash(floor(vec2(u, h) * 6.0)) * (1.0 - smoothstep(0.05, 0.25, fwidth(u))));
+  vec2 pu = vec2(u + floor(seed * 50.0) * 0.37, h); vec3 dPutz = det(tPutz, pu / 2.3), dHolz = det(tHolz, pu / 1.1); float nearW = fine(pu / 2.3);
+  vec3 wall = (h < vLow.w ? vLow.rgb : diffuseColor.rgb) * mix(vec3(1.0), dPutz * dPutz, 0.85) * (0.97 + 0.06 * hash(floor(vec2(u, h) * 90.0)) * nearW);
+  gBump = nearW * (0.010 * dPutz.g * dPutz.g + 0.0012 * hash(floor(vec2(u, h) * 90.0)));
+  wall *= 1.0 - 0.16 * smoothstep(1.3, 0.3, h) * (0.5 + 0.5 * dPutz.r); // Spritzwasser und Schmutz unten
   // Fachwerk in den oberen Stockwerken
   float tFrom = own ? vTim.w : (fract(seed * 43.0) < 0.2 ? 2.8 : 99.0);
   if (tFrom > 0.0 && h > tFrom) { // Schwelle, Ständer, Riegel in Brüstungs- und Sturzhöhe, Streben
@@ -88,9 +92,9 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
     if (gable < 0.5) beam = max(beam, 1.0 - smoothstep(0.07, 0.07 + aa, abs(side)));
     float edge = min(u, W - u); // Streben an den Hausecken und in jeder dritten Achse
     if (edge < 1.3 || (gable > 0.5 && mod(floor((u - W * 0.5 + 0.8) / 1.6), 3.0) < 0.5)) { float k = edge < 1.3 ? edge / 1.2 : q / 1.6; beam = max(beam, 1.0 - smoothstep(0.075, 0.075 + aa, abs(k - fh / 2.8) * 1.2)); }
-    wall = mix(own ? wall : vec3(0.86, 0.82, 0.72), (own ? vTim.rgb : vec3(0.19, 0.09, 0.05)) * (0.85 + 0.3 * hash(floor(vec2(u * 3.0, h * 14.0)))), clamp(beam, 0.0, 1.0));
+    wall = mix(own ? wall : vec3(0.86, 0.82, 0.72), (own ? vTim.rgb : vec3(0.19, 0.09, 0.05)) * mix(vec3(1.0), det(tHolz, pu.yx / 1.3), 0.9), clamp(beam, 0.0, 1.0)); gBump = mix(gBump, 0.012 * nearW, clamp(beam, 0.0, 1.0));
   }
-  wall = mix(wall, (own ? vec3(0.42, 0.39, 0.34) : vec3(0.27, 0.25, 0.23)) * (0.85 + 0.3 * hash(floor(vec2(u * 2.0, h * 4.0)))), 1.0 - step(0.55, h)); // Sockel
+  wall = mix(wall, (own ? vec3(0.42, 0.39, 0.34) : vec3(0.27, 0.25, 0.23)) * det(tStein, pu / 1.7), 1.0 - step(0.55, h)); // Sockel
   wall *= 1.0 - 0.25 * smoothstep(0.5, 0.0, eave - h) * step(h, eave); // Schatten unter der Traufe
   float frame = box(p, vec2(ww + 0.09, wh + 0.09)) * inWall * (1.0 - door);
   float glass = box(p, vec2(ww, wh)) * inWall * (1.0 - door);
@@ -109,14 +113,16 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
     wall = mix(wall, shutterCol * 0.8 + vec3(0.06, 0.03, 0.01), box(d, vec2(0.52, 1.05)));
     wall = mix(wall, vec3(0.75, 0.65, 0.3), box(d - vec2(0.34, -0.05), vec2(0.05, 0.05)));
   }
-  if (own && vTim.w == -2.0) { float pl = fract(u / 0.16); wall = diffuseColor.rgb * (0.8 + 0.35 * hash(vec2(floor(u / 0.16), 3.0))) * (1.0 - 0.45 * step(0.9, pl)); } // Holzschalung
+  if (own && vTim.w == -2.0) { float pl = fract(u / 0.16); wall = diffuseColor.rgb * dHolz * (0.9 + 0.2 * hash(vec2(floor(u / 0.14), 3.0))); gBump = 0.02 * dHolz.g * nearW; } // Holzschalung
   if (eave < 3.6 && W > 2.4 && W < 7.5 && own && vTim.w == -3.0) { vec2 d = vec2(u - W * 0.5, h - 1.05); wall = mix(wall, vec3(0.62, 0.63, 0.62) * (0.85 + 0.15 * step(0.1, fract(h / 0.5))), box(d, vec2(min(1.3, W * 0.5 - 0.25), 1.05))); }
   if (!own && eave < 3.0 && W > 3.0 && fract(seed * 7.0 + W * 0.37) < 0.45) { // Garagentor an Schuppen und Garagen
     vec2 d = vec2(u - W * 0.5, h - 1.05);
     wall = mix(wall, vec3(0.5, 0.5, 0.48) * (0.85 + 0.15 * step(0.12, fract(h / 0.45))), box(d, vec2(min(1.25, W * 0.5 - 0.3), 1.05)));
   }
+  gBump *= 1.0 - glass; gBump += 0.03 * max(frame - glass, shutter) * nearW;
   float lit = glass * step(0.62, hash(vec2(ci * 7.0 + seed * 91.0, fl)));
   diffuseColor.rgb = wall;`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = relief(-vViewPosition, normal, gBump);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.0, 0.72, 0.32) * lit * glow * (1.0 - bars);');
   };
   scene.add(new THREE.Mesh(geo, mat));
@@ -139,11 +145,13 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
   const rm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   rm.onBeforeCompile = sh => {
     sh.uniforms.snow = snow;
-    sh.vertexShader = 'varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
-    sh.fragmentShader = 'uniform float snow; varying vec3 vP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-  float near = 1.0 - smoothstep(0.04, 0.16, fwidth(vP.y));
-  float row = fract(vP.y / 0.28), tile = fract((vP.x + vP.z) / 0.3 + step(0.5, fract(vP.y / 0.56)) * 0.5);
-  diffuseColor.rgb *= 1.0 - near * (0.3 * step(row, 0.18) + 0.14 * step(tile, 0.12));
+    sh.uniforms.tZ = tex(THREE, 'ziegel'); sh.uniforms.tB = tex(THREE, 'biber'); sh.uniforms.tK = tex(THREE, 'kies');
+    sh.vertexShader = 'varying vec2 vR; varying float vFlat;\n' + SLOPE_UV + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = slopeUV(position, normal); vFlat = length(normal.xz);');
+    sh.fragmentShader = 'uniform float snow; uniform sampler2D tZ, tB, tK; varying vec2 vR; varying float vFlat;\n' + DET + addRelief(sh.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
+  float kind = fract(dot(vColor.rgb, vec3(91.7, 47.3, 23.1))), keep = fine(vR / 2.1);
+  vec3 d = vFlat < 0.1 ? det(tK, vR / 2.0) : kind < 0.35 ? det(tB, vR / 2.6) : det(tZ, vR / vec2(2.2, 2.05));
+  diffuseColor.rgb *= mix(vec3(1.0), d, 0.95); gBump = keep * 0.05 * d.g;
+  diffuseColor.rgb *= 0.9 + 0.2 * texture2D(tK, vR / 37.0).r; // Wetterflecken
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snow * 0.8);`);
   };
   scene.add(new THREE.Mesh(rg, rm));
@@ -152,19 +160,20 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
 
 // feines Korn für Boden und Straßen, damit es aus der Nähe nicht verschwimmt
 export const snow = { value: 0 };
-export function grain(material, strength, cover = 0.85) {
+export function grain(material, strength, cover = 0.85, photo = null, size = 2, THREE = null) { // photo: Textur aus data/tex, size: Kantenlänge in Metern
   material.onBeforeCompile = sh => {
-    sh.uniforms.snow = snow;
+    sh.uniforms.snow = snow; if (photo) sh.uniforms.tD = tex(THREE, photo);
     sh.vertexShader = 'varying vec3 vG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
-    sh.fragmentShader = `uniform float snow; varying vec3 vG;
+    sh.fragmentShader = `uniform float snow; varying vec3 vG;${photo ? 'uniform sampler2D tD;' : ''}${DET}
 float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }
-` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+` + addRelief(sh.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
   float gf = 1.0 - smoothstep(0.03, 0.25, fwidth(vG.x) + fwidth(vG.z));
-  diffuseColor.rgb *= 1.0 + gf * ${strength.toFixed(2)} * (gn(vG.xz * 9.0) + gn(vG.xz * 2.3) - 1.0);
+  ${photo ? `vec2 gp = vG.xz / ${size.toFixed(2)}; vec3 gd = det(tD, gp); diffuseColor.rgb *= mix(vec3(1.0), gd * mix(vec3(1.0), det(tD, gp.yx * 0.23 + 0.31), 0.5), 0.95); gBump = fine(gp) * ${(size * .012).toFixed(4)} * gd.g;
+  diffuseColor.rgb *= 0.9 + 0.2 * gn(vG.xz * 0.35);` : `diffuseColor.rgb *= 1.0 + gf * ${strength.toFixed(2)} * (gn(vG.xz * 9.0) + gn(vG.xz * 2.3) - 1.0);`}
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), snow * ${cover.toFixed(2)} * (0.9 + 0.2 * gn(vG.xz * 0.15)));`);
   };
-  material.customProgramCacheKey = () => 'grain' + strength + '/' + cover;
+  material.customProgramCacheKey = () => 'grain' + strength + '/' + cover + '/' + photo + size;
   return material;
 }

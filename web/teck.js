@@ -1,3 +1,4 @@
+import { tex, DET, SLOPE_UV, addRelief } from './textures.js';
 // Burg Teck nach Fotos: Bergfried, Arkadenflügel, Rundtürmchen, Torbau, Felsen. Grundrisse aus dem amtlichen 3D-Modell.
 const inCastle = (x, n) => x > 3635 && x < 3728 && n > 1768 && n < 1880;
 const TOWER = [3683.5, 1868.7], TURRET = [3671.6, 1852.3];
@@ -15,26 +16,27 @@ export function splitTeck({ walls, roofs }) {
   return { walls: restW, roofs: restR, castleW, castleR };
 }
 
-export function surface(THREE, color, kind) { // Bruchstein bzw. Ziegel, ohne Bilddateien
+export function surface(THREE, color, kind, photo = kind === 'stone' ? 'quader' : 'biber', size = kind === 'stone' ? 2.2 : 2.6) { // Mauerwerk bzw. Ziegel aus Foto-Texturen
   const m = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 vT;\nfloat th(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <color_fragment>', kind === 'stone' ? `#include <color_fragment>
-  vec2 q = vec2((vT.x + vT.z) / 0.62, vT.y / 0.34); q.x += 0.5 * mod(floor(q.y), 2.0) + 0.25 * th(vec2(floor(q.y), 3.0));
-  vec2 c = floor(q), f = fract(q); float near = 1.0 - smoothstep(0.05, 0.3, fwidth(vT.y));
-  diffuseColor.rgb *= 1.0 + near * (0.34 * (th(c) - 0.5) - 0.22 * max(step(f.x, 0.08), step(f.y, 0.13)));
-  diffuseColor.rgb *= 0.92 + 0.16 * th(floor(vec2((vT.x + vT.z) / 3.1, vT.y / 2.3)));` : `#include <color_fragment>
-  vec2 c = floor(vec2((vT.x + vT.z) / 0.3, vT.y / 0.24)); float near = 1.0 - smoothstep(0.03, 0.2, fwidth(vT.y));
-  diffuseColor.rgb *= 1.0 + near * (0.4 * (th(c) - 0.5) - 0.25 * step(fract(vT.y / 0.24), 0.18));`);
+    sh.uniforms.tD = tex(THREE, photo);
+    sh.vertexShader = 'varying vec2 vS2;\n' + SLOPE_UV + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  mat4 wm = modelMatrix;
+  #ifdef USE_INSTANCING
+  wm = modelMatrix * instanceMatrix;
+  #endif
+  vS2 = slopeUV((wm * vec4(position, 1.0)).xyz, normalize(mat3(wm) * normal));`);
+    sh.fragmentShader = 'uniform sampler2D tD; varying vec2 vS2;\n' + DET + addRelief(sh.fragmentShader).replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 sp2 = vS2 / ${size.toFixed(2)}; vec3 d = det(tD, sp2); diffuseColor.rgb *= d * mix(vec3(1.0), det(tD, sp2 * 0.13 + 0.4), 0.3); gBump = fine(sp2) * ${(size * .018).toFixed(4)} * d.g;`);
   };
-  m.customProgramCacheKey = () => 'teck-' + kind;
+  m.customProgramCacheKey = () => 'teck-' + photo + size;
   return m;
 }
 
 export function buildTeck({ THREE, scene, map, ground, castleW, castleR, solid, key, glow }) {
   const add = (g, m) => { const o = new THREE.Mesh(g, m); scene.add(o); return o; };
   const geo = list => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); g.computeVertexNormals(); return g; };
-  const stone = surface(THREE, 0xd6ccb2, 'stone'), plaster = new THREE.MeshLambertMaterial({ color: 0xf0ede2, side: THREE.DoubleSide }),
+  const stone = surface(THREE, 0xd6ccb2, 'stone'), plaster = surface(THREE, 0xf0ede2, 'stone', 'putz', 2.4),
     tile = surface(THREE, 0x71382f, 'tile'), frame = new THREE.MeshLambertMaterial({ color: 0xeeeae0, side: THREE.DoubleSide }),
     glass = new THREE.MeshLambertMaterial({ color: 0x25303c, emissive: 0xffb95a, emissiveIntensity: 0, side: THREE.DoubleSide }),
     dark = new THREE.MeshBasicMaterial({ color: 0x14110e, side: THREE.DoubleSide }), wood = new THREE.MeshLambertMaterial({ color: 0x55402e, side: THREE.DoubleSide }),

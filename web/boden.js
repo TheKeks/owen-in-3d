@@ -1,3 +1,4 @@
+import { tex } from './textures.js';
 // Scharfer Boden: 25-cm-Luftbildkacheln um die Figur, dazu Grashalme auf grünen Flächen
 const T = 256;
 export function createBoden({ THREE, scene, material, map, ground, built, key, mobile }) {
@@ -5,17 +6,17 @@ export function createBoden({ THREE, scene, material, map, ground, built, key, m
   const uni = { t0: { value: blank }, t1: { value: blank }, t2: { value: blank }, t3: { value: blank }, rect: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, here: { value: new THREE.Vector2() } };
   const before = material.onBeforeCompile, cache = material.customProgramCacheKey;
   material.onBeforeCompile = (sh, r) => {
-    before(sh, r); Object.assign(sh.uniforms, uni);
+    before(sh, r); Object.assign(sh.uniforms, uni, { tGras: tex(THREE, 'gras'), tErde: tex(THREE, 'erde') });
     const s = i => `{ vec2 q = vec2(vG.x - rect[${i}].x, -vG.z - rect[${i}].y) / ${T}.0; if (q.x >= 0.0 && q.y >= 0.0 && q.x < 1.0 && q.y < 1.0) sharp = vec4(textureGrad(t${i}, clamp(q, 0.0006, 0.9994), gx, gy).rgb, rect[${i}].z); }`;
-    sh.fragmentShader = 'uniform sampler2D t0, t1, t2, t3; uniform vec4 rect[4]; uniform vec2 here;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = 'uniform sampler2D t0, t1, t2, t3, tGras, tErde; uniform vec4 rect[4]; uniform vec2 here;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   vec2 gx = dFdx(vec2(vG.x, -vG.z)) / ${T}.0, gy = dFdy(vec2(vG.x, -vG.z)) / ${T}.0; vec4 sharp = vec4(0.0);
   ${[0, 1, 2, 3].map(s).join('\n  ')}
   diffuseColor.rgb = mix(diffuseColor.rgb, sharp.rgb, sharp.a * (1.0 - smoothstep(85.0, 125.0, distance(vG.xz, here))));
   diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.88)) * 1.25; float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = max(mix(vec3(lum), diffuseColor.rgb, 1.35), 0.0);
   float close = 1.0 - smoothstep(0.01, 0.09, fwidth(vG.x) + fwidth(vG.z)), leaf = smoothstep(0.0, 0.03, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
-  float tuft = gn(vG.xz * vec2(31.0, 23.0)) * 0.55 + gn(vG.zx * vec2(67.0, 51.0)) * 0.45, clod = gn(vG.xz * 1.7), stone = gn(vG.xz * 38.0);
-  diffuseColor.rgb *= 1.0 + close * mix(0.35 * (stone - 0.5), 1.1 * (tuft - 0.5) + 0.35 * (clod - 0.5), leaf);
-  diffuseColor.rgb += close * leaf * vec3(0.02, 0.035, 0.0) * smoothstep(0.55, 0.8, tuft);`);
+  vec2 tp = vG.xz / 2.2; vec3 gG = det(tGras, tp) * det(tGras, tp.yx * 0.31 + 0.2), gE = det(tErde, tp * 0.8); float clod = gn(vG.xz * 1.7);
+  vec3 dd = mix(gE, gG, leaf); float show = 1.0 - smoothstep(0.05, 0.5, fwidth(vG.x) + fwidth(vG.z));
+  diffuseColor.rgb *= mix(vec3(1.0), dd * (0.85 + 0.3 * clod), show); gBump = close * mix(0.03, 0.05, leaf) * dd.g;`);
   };
   material.customProgramCacheKey = () => cache.call(material) + 'boden';
   material.needsUpdate = true;
