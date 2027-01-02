@@ -76,7 +76,8 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
           t += dt;
           const showing = show < seq.length;
           pads.forEach(p => p.scale.y = 1);
-          if (showing) { const k = Math.floor(t / .8); if (k < seq.length) { if (k !== last) { beep(seq[k]); last = k; } if (t % .8 < .55) pads[seq[k]].scale.y = 6; } else { show = seq.length; } }
+          if (showing) { const k = Math.floor(t / .8); // t < 0: kurze Pause vor dem Vorspielen
+            if (k >= seq.length) show = seq.length; else if (k >= 0) { if (k !== last) { beep(seq[k]); last = k; } if (t % .8 < .55) pads[seq[k]].scale.y = 6; } }
           else {
             const now = pads.findIndex(p => dist(p) < 3);
             if (now !== on && now >= 0) { beep(now); if (now === seq[step]) step++; else { step = 0; show = 0; t = -.8; last = -1; } }

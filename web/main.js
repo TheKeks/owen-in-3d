@@ -403,7 +403,7 @@ renderer.setAnimationLoop(now => {
   player.y = camera.position.y;
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
   train?.(dt); glide(dt);
-  const goal = games.update(dt);
+  let goal; try { goal = games.update(dt); } catch (e) { console.error(e); } // ein Spielfehler soll nie das Bild einfrieren
   if (goal?.alt != null && flying && !keys.Space && !keys.KeyC) { // Flughilfe: Höhe sanft zum nächsten Ring
     alt += THREE.MathUtils.clamp(goal.alt - (ground(pos.x, pos.z) + alt), -40 * dt, 40 * dt);
     alt = Math.max(10, alt);
