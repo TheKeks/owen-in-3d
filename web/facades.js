@@ -125,7 +125,7 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
     const s = rnd(Math.round((roofs[i] + roofs[i + 3] + roofs[i + 6]) / 36) * 12.9 + Math.round((roofs[i + 2] + roofs[i + 5] + roofs[i + 8]) / 36) * 78.2);
     const mx = (roofs[i] + roofs[i + 3] + roofs[i + 6]) / 3, mz = (roofs[i + 2] + roofs[i + 5] + roofs[i + 8]) / 3;
     const y = styles.find(q => q.box && mx > q.box.x0 - .5 && mx < q.box.x1 + .5 && mz > q.box.z0 - .5 && mz < q.box.z1 + .5);
-    if (y) { C.set(y.roof); y.ridge = Math.max(y.ridge || 0, roofs[i + 1], roofs[i + 4], roofs[i + 7]); }
+    if (y?.roof != null) { C.set(y.roof); y.ridge = Math.max(y.ridge || 0, roofs[i + 1], roofs[i + 4], roofs[i + 7]); }
     else if (roofColors?.(roofs, i)) { // echte Dachfarbe aus dem Luftbild, Dunst herausgerechnet
       const [r, g, b] = roofColors(roofs, i), l = (r + g + b) / 3, f = v => Math.max(18, Math.min(215, (l + (v - l) * 1.9) * .86 - 12)) / 255;
       C.setRGB(f(r), f(g), f(b), THREE.SRGBColorSpace);

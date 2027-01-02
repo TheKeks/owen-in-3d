@@ -6,6 +6,7 @@ import { splitTeck, buildTeck } from './teck.js';
 import { splitChurch, buildChurch } from './church.js';
 import { createBoden } from './boden.js';
 import { resolveStyles, buildLandmarks } from './landmarks.js';
+import { buildNeubau } from './neubau.js';
 import { createGfx } from './gfx.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
@@ -458,6 +459,7 @@ $('go').onclick = () => { $('intro').style.display = 'none'; document.body.class
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
 if (new URLSearchParams(location.search).has('test')) window.owen = { fix, life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
+const neubau = buildNeubau({ THREE, scene, ground, solid, built, key, glow });
 const landmarks = buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile });
 const boden = createBoden({ THREE, scene, material: terrainMat, map, ground, built, key, mobile });
 const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat });
@@ -539,7 +541,7 @@ renderer.setAnimationLoop(now => {
   $('speedo').innerHTML = riding ? `${Math.round(Math.abs(st.v) * 3.6)}<small>km/h</small>` : '';
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
-  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); landmarks.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
+  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); landmarks.update(); neubau.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
   const hour = sky.hour;
   life.update(dt, { x: pos.x, z: pos.z, hour, night: glow.value > .6, moving: moved / Math.max(dt, 1e-3) > .5 ? (moved / dt > 8 ? 4 : 2.6) : 0, riding, speed: Math.abs(st.v), air: st.air, wet: sky.wet, flying });
   if (riding && !st.crash && !frozen && !games.racing) for (const c of life.cars) if (c.g.visible && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.7 && st.y - ground(pos.x, pos.z) < 1.4) { if (st.v + c.v > 5) crash(); else st.v = 0; }

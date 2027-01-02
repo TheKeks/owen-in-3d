@@ -14,6 +14,22 @@ export const STYLES = [
   { at: 'Marktstraße 12', wall: 0xefe7d6, low: [0xb59d77, 3.4], axis: 4.2, roof: 0x6e3c31, sign: 'Bernhardskapelle' },
   { at: 'Kirchstraße 3', wall: 0xeadfb8, timber: [0x2c2520, 6], shutter: 0x2d2d2a, axis: 2.7, roof: 0x7a5647 },             // Pfarrhaus
   { at: 'Eisenbahnstraße 1', wall: 0x9aa6b0, low: [0xf0e6c6, 6.6], shutter: 0x98a2aa, axis: 3, roof: 0x8d2a26, sign: 'Owen (Teck)' }, // Bahnhof
+  { at: 'Wehrbachstraße 6', wall: 0xf5f3ee, shutter: 0x2f4034, axis: 3.1, roof: 0xa04a38 },                                // Schlössle
+  { at: 'Wehrbachstraße 8', wall: 0xf5f3ee, shutter: 0x2f4034, axis: 3.1, roof: 0xa04a38 },
+  // Häuser an der Hauptstraße, Farben nach Mapillary-Straßenfotos (2018/2025)
+  { at: [2268, 1701], wall: 0xe9e3d6, axis: 2.6, roof: 0x6e3f37, floor: 3.4 },                                               // Schule
+  { at: [2224, 1724], wall: 0xbfae8c, low: [0xa59c8c, 2.9], shutter: 0x6a5a48, axis: 3, roof: 0x6b4a3c, sign: 'Gaststätte Brücke' },
+  { at: [2255, 1671], wall: 0x955350, low: [0xe6dfcc, 3], axis: 2.9 },
+  { at: [2256, 1652], wall: 0xbab4ad, axis: 2.9 },
+  { at: [2226, 1668], wall: 0xdccdb3, axis: 3, roof: 0x5d4439 },
+  { at: [2262, 1592], wall: 0x7d8796, axis: 3.2, roof: 0x5a4a45 },
+  { at: [2258, 1581], wall: 0xc4b08a, axis: 3.2, roof: 0x54443d },
+  { at: [2233, 1576], wall: 0xcdbd72, low: [0x76767c, 3], axis: 3, roof: 0x5c4038 },
+  { at: [2229, 1564], wall: 0xbfb1a8, shutter: 0xcfc8bd, axis: 2.7, roof: 0x55443f },
+  { at: [2300, 1653], wall: 0xcdc1aa, axis: 2.9 },
+  { at: [2328, 1645], wall: 0xe4dac6, low: [0x8f8b83, 3], axis: 3.1 },
+  { at: [2310, 1635], wall: 0xbfb3a3, axis: 2.8 },
+  { at: [2324, 1670], wall: 0xe8dfc6, axis: 2.8 },
 ];
 export function resolveStyles(map) {
   const norm = s => s.toLowerCase().replace(/ß/g, 'ss').replace(/str\.?(?= )/, 'strasse').replace(/[\s-]/g, '');
