@@ -46,13 +46,15 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
   float u = vF.x, W = vF.y, h = vF.z, eave = vF.w, seed = floor(vS * 1000.0 + 0.5) / 1000.0;
-  float cols = max(1.0, floor(W / 2.5)), cw = W / cols, ci = floor(clamp(u, 0.0, W - 0.01) / cw), fl = floor(h / 2.8);
+  // realistische Fensterachsen: etwa alle 3,4 m, Fenster rund 1,0 x 1,3 m, manche Achse bleibt Wand
+  float cols = floor(W / 3.4), cw = W / max(cols, 1.0), ci = floor(clamp(u, 0.0, W - 0.01) / cw), fl = floor(h / 2.8);
   vec2 p = vec2(u - (ci + 0.5) * cw, h - fl * 2.8 - 1.55);
-  float inWall = step(2.0, W) * step(fl * 2.8 + 2.35, eave + 0.15) * step(0.0, h);
-  float ww = 0.42 + 0.14 * fract(seed * 13.0), wh = 0.6 + 0.12 * fract(seed * 29.0);
-  float gable = step(eave + 0.3, h) * step(5.0, W);
-  if (gable > 0.5) { p = vec2(u - W * 0.5, h - eave - 1.1); ww = 0.38; wh = 0.45; inWall = 1.0; ci = 99.0; }
-  float door = step(fl, 0.5) * step(3.0, W) * step(fract(seed * 71.0 + W), 0.45) * step(abs(ci - floor(fract(seed * 7.0 + W * 0.13) * cols)), 0.1) * (1.0 - gable);
+  float used = step(0.22, hash(vec2(ci + floor(seed * 91.0), floor(W * 3.0))));
+  float inWall = step(1.0, cols) * used * step(3.0, eave) * step(fl * 2.8 + 2.35, eave + 0.15) * step(0.0, h);
+  float ww = 0.47 + 0.08 * fract(seed * 13.0), wh = 0.62 + 0.08 * fract(seed * 29.0);
+  float gable = step(eave + 0.3, h) * step(6.0, W) * step(3.0, eave);
+  if (gable > 0.5) { p = vec2(u - W * 0.5, h - eave - 1.15); ww = 0.4; wh = 0.48; inWall = 1.0; ci = 99.0; }
+  float door = step(fl, 0.5) * step(3.4, W) * step(3.0, eave) * step(fract(seed * 71.0 + W), 0.4) * step(abs(ci - floor(fract(seed * 7.0 + W * 0.13) * cols)), 0.1) * (1.0 - gable);
   vec3 wall = diffuseColor.rgb * (0.94 + 0.12 * hash(floor(vec2(u, h) * 6.0)) * (1.0 - smoothstep(0.05, 0.25, fwidth(u))));
   // Fachwerk in den oberen Stockwerken
   if (fract(seed * 43.0) < 0.2 && h > 2.8) {
@@ -79,6 +81,10 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
     wall = mix(wall, vec3(0.72, 0.7, 0.65), box(d, vec2(0.66, 1.16)));
     wall = mix(wall, shutterCol * 0.8 + vec3(0.06, 0.03, 0.01), box(d, vec2(0.52, 1.05)));
     wall = mix(wall, vec3(0.75, 0.65, 0.3), box(d - vec2(0.34, -0.05), vec2(0.05, 0.05)));
+  }
+  if (eave < 3.0 && W > 3.0 && fract(seed * 7.0 + W * 0.37) < 0.45) { // Garagentor an Schuppen und Garagen
+    vec2 d = vec2(u - W * 0.5, h - 1.05);
+    wall = mix(wall, vec3(0.5, 0.5, 0.48) * (0.85 + 0.15 * step(0.12, fract(h / 0.45))), box(d, vec2(min(1.25, W * 0.5 - 0.3), 1.05)));
   }
   float lit = glass * step(0.62, hash(vec2(ci * 7.0 + seed * 91.0, fl)));
   diffuseColor.rgb = wall;`)

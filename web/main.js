@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { initGames } from './games.js';
 import { facades, grain, snow } from './facades.js';
+import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './world.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
 import { createLife } from './life.js';
@@ -21,6 +22,7 @@ try {
     get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
 } catch (e) { $('go').textContent = $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
 const S = meta.size;
+const fix = removeBridgeHouses({ map, walls, roofs }); walls = fix.walls; roofs = fix.roofs;
 { // Orte aufräumen: Wichtiges zuerst, Arztpraxen & Co. raus
   const junk = /^Dr\.|DHL|PowerStation|P\+M|Sparkasse|Volksbank|bank\b|Kantine|Praxis|Apotheke|Brucken |Sybille|Dettingen|Parkplatz|Dr\. med/i;
   for (const p of map.places) if (p.n === 'Stadtverwaltung Owen') p.n = 'Rathaus';
@@ -60,16 +62,19 @@ scene.add(sun, amb);
 
 // x = Ost, z = -Nord
 let terrainMat;
-function ground(x, z) {
+function land(x, z) { // Gelände, genau wie die gezeichneten Dreiecke
   const c = THREE.MathUtils.clamp(x / STEP, 0, N - 1.001), r = THREE.MathUtils.clamp(-z / STEP, 0, N - 1.001);
   const i = c | 0, j = r | 0, u = c - i, v = r - j, h = (a, b) => H[b * N + a];
-  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+  return v > u ? h(i, j) + (h(i + 1, j + 1) - h(i, j + 1)) * u + (h(i, j + 1) - h(i, j)) * v
+    : h(i, j) + (h(i + 1, j) - h(i, j)) * u + (h(i + 1, j + 1) - h(i + 1, j)) * v;
 }
+const deck = makeDecks(fix.bridges, land);
+const ground = (x, z) => Math.max(land(x, z), deck(x, z)); // inklusive Brücken
 { // Gelände mit Luftbild
   const g = new THREE.PlaneGeometry(S, S, N - 1, N - 1);
   g.rotateX(-Math.PI / 2); g.translate(S / 2, 0, -S / 2);
   const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) p.setY(i, land(p.getX(i), p.getZ(i)));
   g.computeVertexNormals();
   const tex = new THREE.TextureLoader().load('data/ortho.jpg');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -138,24 +143,24 @@ track.build(THREE, scene);
   }
   scene.add(crown, trunk);
 }
-function ribbons(list, width, color, lift) {
+function ribbons(list, width, color, lift, height = ground, level = false) {
   const pos = [];
   for (const way of list) for (let k = 1; k < way.p.length; k++) {
     const [ax, an] = way.p[k - 1], [bx, bn] = way.p[k], len = Math.hypot(bx - ax, bn - an);
     if (!len) continue;
     const w = width(way.t) / 2, ox = -(bn - an) / len * w, on = (bx - ax) / len * w, parts = Math.ceil(len / 4);
     for (let s = 0; s < parts; s++) {
+      const mid = t => height(ax + (bx - ax) * t, -(an + (bn - an) * t)); // Wasser liegt quer waagrecht
       const q = [s / parts, (s + 1) / parts].flatMap(t => [1, -1].map(side => {
         const x = ax + (bx - ax) * t + ox * side, z = -(an + (bn - an) * t + on * side);
-        return [x, ground(x, z) + lift, z];
+        return [x, (level ? mid(t) : height(x, z)) + lift, z];
       }));
       for (const i of [0, 1, 2, 1, 3, 2]) pos.push(...q[i]);
     }
   }
   mesh(new Float32Array(pos), color);
 }
-ribbons(map.roads, t => ({ primary: 7, secondary: 6.5, tertiary: 5.5, residential: 4.5 })[t] || 1.8, 0x62625f, 0.22);
-ribbons(map.water, t => t === 'river' ? 3.5 : 1.2, 0x3d6272, 0.12);
+ribbons(map.water, t => t === 'river' ? 3.5 : 1.2, 0x3d6272, 0.25, land, true);
 
 const roadCells = new Set(); // Asphalt rollt besser als Wiese
 for (const way of map.roads) for (let k = 1; k < way.p.length; k++) {
@@ -209,6 +214,9 @@ for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], 
   const n = Math.ceil(Math.hypot(dx, dz) * 2) + 1;
   for (let s = 0; s <= n; s++) solid.add(key(x + dx * s / n, z + dz * s / n));
 }
+
+buildStreets({ THREE, scene, map, ground, built, key, grain });
+buildBridges({ THREE, scene, map, bridges: fix.bridges, deck, land, solid, key, grain });
 
 const pos = new THREE.Vector3(S / 2, 0, -S / 2);
 let yaw = 0, pitch = 0, flying = false, alt = 120;
@@ -425,7 +433,7 @@ $('go').disabled = false; $('go').textContent = 'Los geht’s';
 $('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784); life.audio();
   if ($('go').dataset.started) return; $('go').dataset.started = 1;
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
-if (new URLSearchParams(location.search).has('test')) window.owen = { life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
+if (new URLSearchParams(location.search).has('test')) window.owen = { fix, life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
