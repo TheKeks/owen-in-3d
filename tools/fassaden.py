@@ -11,7 +11,7 @@ def get(u):
         time.sleep(1.2)
         try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
         except urllib.error.HTTPError as e:
-            if e.code != 429: raise
+            if e.code not in (429, 500, 502, 503, 504): raise
             time.sleep(min(120, int(e.headers.get('Retry-After') or 15 * (k + 1))))
     raise RuntimeError('Server ausgelastet')
 tf = Transformer.from_crs(4326, 25832, always_xy=True)
@@ -125,8 +125,7 @@ def mount():  # feste Schräglage der Hauptstraßen-Kamera aus vielen Bildern ge
     for st in (4, 2, 1, .5): best = min([best] + [(f(q), q) for q in itertools.product(*[(c - st, c, c + st) for c in best[1]])])
     print('Halterung', best); return best[1]
 if __name__ == '__main__':
-    from multiprocessing import Pool
-    import itertools
+    import itertools, multiprocessing; Pool = multiprocessing.get_context('fork').Pool
     # Welche Fotos sehen überhaupt Häuser?
     want = [i for i, p in enumerate(pics) if len(nearby(p)) > 900 and p['n'] > 350]; print('Fotos mit Haeusern', len(want))
     miss = [i for i in want if not os.path.exists('bilder/' + pics[i]['id'] + '.jpg')]; t0 = time.time()
