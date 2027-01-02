@@ -14,6 +14,15 @@ export const HOUSES = [
   { at: [2052, 2146], wall: 0xcfc07e, low: [0x7c6250, .9], roof: 0x573c32, an: [['gaube', 'o', .4, 5.2, 0x5b3d3c, 3], ['luke', 'o', -3.4, .5], ['balkon', 's', 0, 4.6, 2.75, 0x2f4a38, 1.4], ['tuer', 'o', 2.6, 0xe9e7e0, 1.8], ['kamin', -1.6, 0x7a5548], ['kamin', 2, 0x7a5548]] },
   { at: [2050, 2161], wall: 0xf0ece3, roof: 0x6b4536, an: [['gaube', 'o', .3, 4.8, WOOD, 3], ['balkon', 's', 0, 5.4, 2.8, 0x5d432f, 1.3], ['kamin', 1.2, 0x7a5548]] },
   { at: [2047, 2177], wall: 0xeae4d4, roof: 0x6b4537, an: [['gaube', 'o', 0, 4.6, WOOD, 3], ['kamin', -2, 0x7a5548], ['kamin', 2, 0x7a5548]] },
+  // Lauterweg Ost und Ecke Auweg
+  { at: [2006, 2171], teilX: [1990, 2005.88], wall: 0xe6d494, roof: 0x6b3a32, an: [['gaube', 'n', 0, 5, 0x3b3330, 3], ['tuer', 'n', 2, 0xe9e7e0, 2], ['kamin', -2.4, 0x8a8379], ['kamin', 2, 0x8a8379]] },
+  { at: [2006, 2171], teilX: [2005.88, 2020], wall: 0xe6d494, roof: 0x6b3a32, an: [['gaube', 'n', 0, 4.4, 0x3b3330, 3], ['tuer', 'n', -2, 0xe9e7e0, 2], ['kamin', 2, 0x8a8379]] },
+  { at: [2013, 2151], wall: 0xf1efe8, roof: 0xa9603f, an: [['kamin', -3, 0x7a5548], ['kamin', 3, 0x7a5548]] },
+  { at: [2029, 2114], wall: 0xf0ecdf, low: [0x8a6f58, .8], roof: 0x8a4a38, an: [['balkon', 'w', 0, 5.4, 2.8, 0xefece4, 1.6], ['kamin', 2, 0x7a5548]] },
+  { at: [2030, 2097], wall: 0xe3dcc6, low: [0x8a5a44, .7], shutter: 0x2b2c27, roof: 0x6b4030, an: [['gaube', 'n', -2.6, 1.6, 0xe3dcc6, 1], ['gaube', 'n', 1.2, 1.6, 0xe3dcc6, 1], ['luke', 'n', -4.3, .55], ['kamin', -2, 0x6a5a50], ['kamin', 2.4, 0x6a5a50]] },
+  { at: [2035, 2081], wall: 0xe8d27c, low: [0x8f99a3, .8], roof: 0x6e2f2a, an: [['gaube', 'n', .4, 5, 0x4a2a24, 3], ['kamin', -1.6, 0x5a4a44], ['kamin', 2, 0x5a4a44]] },
+  { at: [1989, 2116], wall: 0xf3f1ec, roof: 0x7a3a30, an: [], glatt: 1 },
+  { at: [1982, 2139], wall: 0xe9ebee, an: [], glatt: 1 },
   // nördlich vom Auweg
   { at: [2047, 2212], wall: 0xe3d8b8, roof: 0x6a4a3c, an: [['luke', 'o', -2, .5], ['tuer', 'o', 1, 0x6e5a48, 2], ['kamin', -2.6, 0x8a8379], ['kamin', 2.6, 0x8a8379], ['schuessel', 'o', 4]] },
   { at: [2044, 2234], teil: [2220, 2234], wall: 0xdcd0a2, roof: 0x54402f, an: [['luke', 'o', -1.5, .5], ['luke', 'o', 2, .5], ['tuer', 'o', 2.2, 0x6e4f3c, 2], ['kamin', 0, 0x6c6a66]] },
@@ -32,20 +41,22 @@ export const HOUSES = [
   { at: [1986, 2220], wall: 0xf3f2ee, roof: 0x7a4230, an: [], glatt: 1 },
   { at: [1971, 2255], wall: 0xe8dca8, low: [0xe2d08a, 2.8], roof: 0xa04f38, an: [], glatt: 1 },
 ];
-export const houseStyles = () => { const seen = new Set(); return HOUSES.filter(h => !seen.has(h.at.join()) && seen.add(h.at.join())).map(h => ({ p: h.at, wall: h.wall, low: h.low, roof: h.roof, axis: h.axis || 3, kind: h.an.some(a => a[0] === 'tuer') ? 'haus' : undefined })); };
+export const strassenDach = styles => { const own = new Set(HOUSES.filter(h => !h.glatt).map(h => h.at)), b = styles.filter(s => own.has(s.p) && s.box).map(s => s.box); return (x, n) => b.some(q => x > q.x0 && x < q.x1 && -n > q.z0 && -n < q.z1); };
+export const houseStyles = () => { const seen = new Set(); return HOUSES.filter(h => !seen.has(h.at.join()) && seen.add(h.at.join())).map(h => ({ p: h.at, wall: h.wall, low: h.low, roof: h.roof, axis: h.axis || 3, shutter: h.shutter, glatt: h.glatt, kind: h.an.some(a => a[0] === 'tuer') ? 'haus' : undefined })); };
 
 // Straßenrand: Abschnitte entlang einer Straße, [Art, von, bis, Abstand zur Mitte]
-const EDGES = [{ road: 'Mörikeweg', side: -1, parts: [['hedge', 2050, 2059, 4.4], ['jaeger', 2060, 2068.5, 4.2], ['jaeger', 2077, 2088, 4.2], ['jaeger', 2092, 2103.5, 4.2], ['jaeger', 2109, 2119.5, 4.2], ['jaeger', 2126, 2136, 4.2], ['draht', 2141, 2152, 4.2], ['jaeger', 2156, 2165.5, 4.2], ['thuja', 2166, 2171.5, 4.8], ['jaeger', 2172, 2188, 4.2], ['hedge', 2172, 2187, 5], ['hedge', 2201, 2216, 4.9], ['hedge', 2226, 2238, 4.9], ['hedge', 2268.5, 2274, 4.6]] }];
+const EDGES = [{ road: 'Mörikeweg', side: -1, parts: [['hedge', 2050, 2059, 4.4], ['jaeger', 2060, 2068.5, 4.2], ['jaeger', 2077, 2088, 4.2], ['jaeger', 2092, 2103.5, 4.2], ['jaeger', 2109, 2119.5, 4.2], ['jaeger', 2126, 2136, 4.2], ['draht', 2141, 2152, 4.2], ['jaeger', 2156, 2165.5, 4.2], ['thuja', 2166, 2171.5, 4.8], ['jaeger', 2172, 2188, 4.2], ['hedge', 2172, 2187, 5], ['hedge', 2201, 2216, 4.9], ['hedge', 2226, 2238, 4.9], ['hedge', 2268.5, 2274, 4.6]] },
+  { road: 'Lauterweg', side: 1, parts: [['thuja', 2150, 2171, 5], ['jaeger', 2149, 2172, 4.2]] }];
 // am Mörikeweg gibt es entlang der Bahn keinen Gehweg, südlich vom Auweg auch nicht vor den Häusern
 const ohneGehweg = (name, side, x, n) => name === 'Mörikeweg' && x > 2045 && (side < 0 ? n < 2292 : n < 2200);
-const BAEUME = [[2031, 2290.2], [2022, 2288.2], [2013, 2286.4], [2056.6, 2290]];
+const BAEUME = [[1990.5, 2146], [1996.8, 2112], [2031, 2290.2], [2022, 2288.2], [2013, 2286.4], [2056.6, 2290]];
 const AUTOS = [[2057.6, 2222.5, .08], [2054.9, 2246, .08], [2053.2, 2264.5, .08], [2063.3, 2105.8, 0], [2063.6, 2139.5, 0], [2027, 2289.4, 1.78], [2017.5, 2287.4, 1.78]];
 export function edgeShapes(map) { map.autos = AUTOS; map.ohneGehweg = ohneGehweg; (map.props ||= []).push(...BAEUME.map(([x, n]) => [x, n, 'tree'])); // Hecken laufen über die Kartenausstattung mit
   for (const e of EDGES) for (const [t, a, b, off] of e.parts) if (t === 'hedge') map.shapes.push({ t, p: along(map, e, a, b, off, 3) });
 }
 function along(map, e, n0, n1, off, step) { // Punkte neben der Straße, nach Nordwert
   const way = map.roads.find(w => w.n === e.road).p, out = [], k = Math.max(1, Math.round((n1 - n0) / step));
-  for (let i = 0; i <= k; i++) { const n = n0 + (n1 - n0) * i / k; for (let j = 1; j < way.length; j++) { const [a, c] = way[j - 1], [x, f] = way[j]; if (f > c && n >= c && n <= f) { out.push([a + (x - a) * (n - c) / (f - c) + off * e.side, n]); break; } } }
+  for (let i = 0; i <= k; i++) { const n = n0 + (n1 - n0) * i / k; for (let j = 1; j < way.length; j++) { const [a, c] = way[j - 1], [x, f] = way[j]; if ((n - c) * (n - f) <= 0 && f !== c) { out.push([a + (x - a) * (n - c) / (f - c) + off * e.side, n]); break; } } }
   return out;
 }
 
@@ -58,9 +69,9 @@ export function buildStrassen({ THREE, scene, map, ground, roofs, styles, solid,
   const window_ = (m, x, y, z, w, h, frame = 0xeeece6) => { box('farbe', frame, m, w + .16, h + .16, .08, x, y, z); box('glas', 0xffffff, m, w, h, .1, x, y, z + .01); box('farbe', frame, m, .06, h, .13, x, y, z); box('farbe', 0x8f8a80, m, w + .3, .05, .2, x, y - h / 2 - .11, z + .03); };
   const COMPASS = { o: [1, 0], w: [-1, 0], n: [0, 1], s: [0, -1] }, made = [];
   for (const h of HOUSES) {
-    const box0 = styles.find(s => s.p === h.at)?.box; if (!box0) continue;
+    const box0 = styles.find(s => s.box && s.p.join() === h.at.join())?.box; if (!box0) continue;
     const T = []; for (let i = 0; i < roofs.length; i += 9) { const x = (roofs[i] + roofs[i + 3] + roofs[i + 6]) / 3, z = (roofs[i + 2] + roofs[i + 5] + roofs[i + 8]) / 3;
-      if (x < box0.x0 - .2 || x > box0.x1 + .2 || z < box0.z0 - .2 || z > box0.z1 + .2 || (h.teil && (-z < h.teil[0] || -z > h.teil[1]))) continue;
+      if (x < box0.x0 - .2 || x > box0.x1 + .2 || z < box0.z0 - .2 || z > box0.z1 + .2 || (h.teil && (-z < h.teil[0] || -z > h.teil[1])) || (h.teilX && (x < h.teilX[0] || x > h.teilX[1]))) continue;
       const a = V(roofs[i], roofs[i + 1], roofs[i + 2]), b = V(roofs[i + 3], roofs[i + 4], roofs[i + 5]), c = V(roofs[i + 6], roofs[i + 7], roofs[i + 8]), nn = b.clone().sub(a).cross(c.clone().sub(a)), area = nn.length() / 2; if (area < .3) continue; nn.normalize(); if (nn.y < 0) nn.negate(); T.push({ p: [a, b, c], nn, area }); }
     if (!T.length) continue;
     const top = Math.max(...T.flatMap(t => t.p.map(p => p.y))), tops = T.flatMap(t => t.p).filter(p => p.y > top - .2); let A = tops[0], B = tops[0];
@@ -76,7 +87,7 @@ export function buildStrassen({ THREE, scene, map, ground, roofs, styles, solid,
         for (const q of own) for (const v of q.p) { const d = v.clone().sub(mid).dot(out.dir); if (Math.abs(v.y - (top - s.k * d)) < .35) s.reach = Math.max(s.reach, d); } s.eave = top - s.k * s.reach; }
       return info[out.dir.toArray().map(v => v.toFixed(2))] = s; };
     if (!h.glatt) for (const c of Math.abs(r.x) > Math.abs(r.z) ? ['n', 's'] : ['o', 'w']) { // Dachhaut mit Überstand und Ortgang
-      const s = side(c); if (!s || s.reach < 2) continue; const L = half + (h.teil ? .05 : .45), e = s.reach + .5, y = d => top - s.k * d + .07;
+      const s = side(c); if (!s || s.reach < 2) continue; const L = half + (h.teil ? .05 : h.teilX ? .2 : .45), e = s.reach + .5, y = d => top - s.k * d + .07;
       for (const [lift, bag, col] of [[0, 'ziegel', h.roof], [-.16, 'farbe', 0x5b4636]]) poly(bag, col, s.m, [[-L, y(0) + lift, 0], [L, y(0) + lift, 0], [L, y(e) + lift, e], [-L, y(e) + lift, e]], [0, 3, 2, 0, 2, 1]);
       const face = (a, b) => poly('farbe', 0x6b5442, s.m, [[...a], [...b], [b[0], b[1] - .2, b[2]], [a[0], a[1] - .2, a[2]]], [0, 3, 2, 0, 2, 1]); face([-L, y(0), 0], [-L, y(e), e]); face([L, y(e), e], [L, y(0), 0]); face([-L, y(e), e], [L, y(e), e]);
       const gut = new THREE.CylinderGeometry(.07, .07, 2 * L, 8).rotateZ(Math.PI / 2).translate(0, y(e) - .1, e + .06); add('farbe', gut, 0x8a7a6c, s.m);

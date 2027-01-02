@@ -63,7 +63,7 @@ export function createBoden({ THREE, scene, material, map, ground, built, key, m
       const px = ((n + P / 2 - gn) | 0) * P + ((gx - x + P / 2) | 0), r = d[px * 4], g = d[px * 4 + 1], b = d[px * 4 + 2];
       if (!d[px * 4 + 3] || g < r * 1.06 || g < b * 1.12 || g < 45) continue;
       if (paved[((gn / 2) | 0) * G + ((gx / 2) | 0)] || built.has(key(gx, -gn))) continue;
-      const h = (.75 + rnd(i + 3, j) * .8) * Math.min(1, (R - dist) / 4);
+      const h = (.45 + rnd(i + 3, j) * .5) * Math.min(1, (R - dist) / 4);
       m.compose(v3.set(gx, ground(gx, -gn) - .01, -gn), q.setFromAxisAngle(up, rnd(i, j + 3) * 6.3), s3.set(h * 1.2, h, h * 1.2)); grass.setMatrixAt(c, m);
       c3.setRGB(r / 255 * .9, g / 255 * 1.25, b / 255 * .7, THREE.SRGBColorSpace).multiplyScalar(1.15); grass.setColorAt(c++, c3);
     }

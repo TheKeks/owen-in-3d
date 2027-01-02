@@ -161,6 +161,7 @@ float box(vec2 p, vec2 half_) { vec2 d = abs(p) - half_; vec2 w = fwidth(p) + 1e
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.98), snow * 0.8);`);
   };
   scene.add(new THREE.Mesh(rg, rm));
+  faces.roofCol = roofCol; faces.roofMat = rm;
   return faces;
 }
 
