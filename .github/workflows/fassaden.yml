@@ -16,7 +16,8 @@ jobs:
       - if: always()
         uses: actions/cache/save@v4
         with: { path: bilder, key: "bilder-${{ github.run_id }}" }
-      - run: |
+      - if: always()
+        run: |
           cd fassaden && echo "Ausschnitte aus Panoramax-Fotos (ZX Streetview u. a., CC-BY-SA 4.0), nur Arbeitsvorlage, wird wieder geloescht" > LIESMICH.txt
           git init -q -b arbeitsbilder && git add -A && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Arbeitsbilder"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" arbeitsbilder

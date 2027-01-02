@@ -88,8 +88,8 @@ def observe(p):
     im = picture(p); h, w = im.shape[:2]; row = skyline(im, p['fov']); px = np.arange(4, w - 4, 4); return rays(p, w, h, px.astype(float), row[px].astype(float)), row[px] >= (h if p['fov'] != 360 else h // 2 + h // 12) - 1
 def cost(p, obs, near, e, n, up, yaw, pitch, roll):
     D, bad = obs; q = near - np.array([p['x'] + e, p['g'] + 2.3 + up, -(p['n'] + n)]); r = np.hypot(q[:, 0], q[:, 2]); ok = (r > 3) & (r < 75)
-    az = (np.degrees(np.arctan2(q[ok, 0], -q[ok, 2])) % 360).astype(int); el = np.degrees(np.arctan2(q[ok, 1], r[ok])); pr = np.full(360, -99.); np.maximum.at(pr, az, el)
-    W_ = D @ rot(p['az'] + yaw, pitch, roll).T; a2 = (np.degrees(np.arctan2(W_[:, 0], W_[:, 1])) % 360).astype(int); e2 = np.degrees(np.arcsin(np.clip(W_[:, 2], -1, 1)))
+    az = (np.degrees(np.arctan2(q[ok, 0], -q[ok, 2])) % 360).astype(int) % 360; el = np.degrees(np.arctan2(q[ok, 1], r[ok])); pr = np.full(360, -99.); np.maximum.at(pr, az, el)
+    W_ = D @ rot(p['az'] + yaw, pitch, roll).T; a2 = (np.degrees(np.arctan2(W_[:, 0], W_[:, 1])) % 360).astype(int) % 360; e2 = np.degrees(np.arcsin(np.clip(W_[:, 2], -1, 1)))
     m = (pr[a2] > 3) & ~bad
     if m.sum() < 25: return 9.
     d = e2[m] - pr[a2][m]; return float(np.where(d > 0, np.minimum(d, 5), np.minimum(-d * 1.3, 6)).mean())   # Bäume dürfen höher sein
@@ -140,6 +140,7 @@ if __name__ == '__main__':
     for k, i in enumerate(g[::max(1, len(g) // 9)][:9]):
         im = Image.fromarray(picture(pics[i])); d = ImageDraw.Draw(im); row = skyline(np.asarray(im), 100); d.line([(x, int(row[x])) for x in range(0, im.size[0], 4)], fill='#f0f', width=4); sheet.paste(im.resize((600, int(600 * im.size[1] / im.size[0]))), (k % 3 * 600, k // 3 * 460))
     sheet.save(OUT + '/roh.jpg', quality=80)
+    for k, i in enumerate(g[::max(1, len(g) // 30)][:30]): Image.fromarray(picture(pics[i])).save(f'{OUT}/r{k:02d}.jpg', quality=85); json.dump({a: pics[i][a] for a in ('x', 'n', 'az', 'g', 't', 'seq')}, open(f'{OUT}/r{k:02d}.json', 'w'))
     with Pool() as pool: res = pool.map(lage, want, chunksize=4)
     raw = {i: r for i, r in zip(want, res) if r}
     for i, (c, q) in raw.items():  # Ausreißer glätten: Median der Nachbarn, gewichtet nach Güte
