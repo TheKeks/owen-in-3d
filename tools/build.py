@@ -196,10 +196,26 @@ BBOX = (48.55, 9.40, 48.63, 9.50)  # Süd, West, Nord, Ost
 # nur Baudenkmäler und öffentliche Häuser, deren Fassade von Hand nachgebaut ist
 LANDMARKS = {("teckstrasse", n) for n in ("11", "15", "17", "19")} | {("kirchheimerstrasse", "51"), ("kirchheimerstrasse", "53"),
     ("marktstrasse", "4"), ("marktstrasse", "6"), ("marktstrasse", "12"), ("steigstrasse", "3"), ("kirchstrasse", "3"),
-    ("bahnhofstrasse", "16"), ("eisenbahnstrasse", "1"), ("rathausstrasse", "8"), ("beurenerstrasse", "20")}
+    ("bahnhofstrasse", "16"), ("eisenbahnstrasse", "1"), ("rathausstrasse", "8"), ("beurenerstrasse", "20"),
+    ("wehrbachstrasse", "6"), ("wehrbachstrasse", "8"), ("wehrbachstrasse", "6-8")}
 def landmark(t):
     s = re.sub(r"str\.?$", "strasse", t.get("addr:street", "").lower().replace("ß", "ss").replace("-", "").replace(" ", ""))
     return (s, t.get("addr:housenumber", "").lower()) in LANDMARKS and t.get("addr:city", "Owen").startswith("Owen")
+
+# Ausstattung: Mauern, Zäune, Hecken, Bänke, Brunnen, Spiel- und Sportflächen, Gebäudeart
+POINTS = {"amenity": {"bench", "fountain", "waste_basket", "drinking_water", "post_box", "recycling"}, "highway": {"bus_stop", "street_lamp"},
+          "historic": {"wayside_cross", "memorial"}, "natural": {"tree"}, "playground": None, "man_made": {"water_well"}}
+AREAS = {"leisure": {"pitch", "playground", "garden", "track"}, "landuse": {"cemetery", "vineyard", "orchard"}, "amenity": {"parking", "fountain", "grave_yard"}, "natural": {"water"}}
+def detail(o):
+    t = {x.k: x.v for x in o.tags}
+    hit = lambda table: next((f"{k}={t[k]}" for k, v in table.items() if k in t and (v is None or t[k] in v)), None)
+    if o.is_node():
+        return hit(POINTS)
+    if "barrier" in t and t["barrier"] in ("wall", "fence", "hedge", "city_wall", "retaining_wall", "guard_rail"):
+        return "barrier=" + t["barrier"]
+    if "building" in t:
+        return "building=" + t["building"]
+    return hit(AREAS)
 
 def read_osm(path):
     """Straßen, Gewässer und benannte Orte aus einem OSM-Auszug, im Overpass-Format."""
@@ -213,19 +229,26 @@ def read_osm(path):
         poi = "name" in o.tags and (any(k in o.tags for k in ("amenity", "historic", "leisure"))
                                     or o.tags.get("railway") == "station" or o.tags.get("natural") == "peak")
         house = "addr:housenumber" in o.tags and landmark({t.k: t.v for t in o.tags})
-        if not (way_line or poi or house):
+        extra = detail(o)
+        if not (way_line or poi or house or extra):
             continue
         tags = {t.k: t.v for t in o.tags}
+        if extra:
+            tags["detail"] = extra
         if house:
             tags["landmark"] = "yes"
         if o.is_node():
             g = {"lat": o.location.lat, "lon": o.location.lon}
-            if (poi or house) and inbox(g):
+            if (poi or house or extra) and inbox(g):
                 out.append({"tags": tags, **g})
             continue
         pts = [{"lat": n.location.lat, "lon": n.location.lon} for n in o.nodes if n.location.valid()]
         if not any(map(inbox, pts)):
             continue
+        if extra and not way_line:
+            out.append({"tags": {k: v for k, v in tags.items() if k in ("detail", "height", "sport", "surface", "building:levels", "building:colour", "building:material", "roof:colour", "roof:material")}, "line": pts})
+            if not (poi or house):
+                continue
         if way_line:
             out.append({"tags": tags, "geometry": pts})
         else:
@@ -233,7 +256,7 @@ def read_osm(path):
     return out
 
 def osm(raw):
-    cache = raw / "osm5.json"
+    cache = raw / "osm6.json"
     if not cache.exists():
         pbf = raw / "region.osm.pbf"
         try:
@@ -250,7 +273,7 @@ def osm(raw):
             pbf.unlink()  # nur den kleinen Ausschnitt im Cache behalten
         except (requests.RequestException, RuntimeError) as ex:
             print("Karte: Download fehlgeschlagen:", ex, flush=True)
-    roads, water, places, rails, houses = [], [], [], [], {}
+    roads, water, places, rails, houses, kinds, shapes, props = [], [], [], [], {}, [], [], []
     def local(lat, lon):
         x, y = to_utm(lat, lon)
         return [round(x - E0, 1), round(y - N0, 1)]
@@ -263,6 +286,23 @@ def osm(raw):
                     [("Rathaus", 48.5878, 9.4487), ("Marienkirche", 48.5870, 9.4470), ("Bahnhof", 48.5880, 9.4430), ("Burg Teck", 48.5878, 9.4683)]]
     for el in elements:
         t = el.get("tags", {})
+        if t.get("detail"):
+            k, v = t["detail"].split("=", 1)
+            if "line" in el:
+                pts = [local(g["lat"], g["lon"]) for g in el["line"]]
+                if any(map(inside, pts)):
+                    if k == "building":
+                        keep = {a: b for a, b in t.items() if a != "detail"}
+                        if v != "yes" or keep:
+                            kinds.append([round(sum(p[0] for p in pts) / len(pts), 1), round(sum(p[1] for p in pts) / len(pts), 1), v, keep] if keep else
+                                         [round(sum(p[0] for p in pts) / len(pts), 1), round(sum(p[1] for p in pts) / len(pts), 1), v])
+                    else:
+                        shapes.append({"t": v, "p": pts, **({"s": t["sport"]} if "sport" in t else {}), **({"h": t["height"]} if "height" in t else {})})
+                continue
+            if "lat" in el and "geometry" not in el:
+                p = local(el["lat"], el["lon"])
+                if inside(p):
+                    props.append([p[0], p[1], v])
         if t.get("landmark"):
             c = el.get("center") or el
             p = local(c["lat"], c["lon"])
@@ -285,7 +325,7 @@ def osm(raw):
                     places.append({"n": t["name"], "p": p, "r": rank})
     key = re.compile(r"teck|rathaus|marienkirche|bahnhof|^owen$", re.I)
     places.sort(key=lambda q: (not key.search(q["n"]), q["r"], q["n"]))
-    return {"roads": roads, "water": water, "rails": rails, "places": places[:40], "houses": houses}
+    return {"roads": roads, "water": water, "rails": rails, "places": places[:40], "houses": houses, "kinds": kinds, "shapes": shapes, "props": props}
 
 def roof_colors(roof, photo, out):
     """Je Gebäude die Dachfarbe aus dem Luftbild (sonnige Seite), als 3 Byte je Dachdreieck."""
