@@ -91,6 +91,30 @@ def ortho(raw, out, res=4096):
                      (round((left - E0) * s), round((N0 + SIZE - top) * s)))
     canvas.save(out, quality=82)
 
+def ortho_tiles(raw, out, tile=256, px_per_tile=1024):
+    """Scharfe Bodenkacheln (25 cm) für Ortskern und Teck; das Spiel lädt nur die vier um die Figur."""
+    boxes = [(1536, 2816, 768, 2560), (2816, 4000, 1280, 2304)]  # Ost von/bis, Nord von/bis
+    want = {(i, j) for x0, x1, n0, n1 in boxes for i in range(x0 // tile, -(-x1 // tile)) for j in range(n0 // tile, -(-n1 // tile))}
+    want = {(i, j) for i, j in want if (i + 1) * tile <= SIZE and (j + 1) * tile <= SIZE}
+    out.mkdir(parents=True, exist_ok=True)
+    s = px_per_tile / tile
+    canvas = {k: Image.new("RGB", (px_per_tile, px_per_tile), (96, 120, 72)) for k in want}
+    for img, left, top, px in georef_images(raw, "dop"):
+        e, n = left - E0, top - N0  # linke obere Ecke, örtlich
+        for (i, j), c in canvas.items():
+            x0, n1 = i * tile, (j + 1) * tile
+            if x0 + tile <= e or x0 >= e + img.width * px or n1 <= n - img.height * px or n1 - tile >= n:
+                continue
+            ax, bx = max(x0, e), min(x0 + tile, e + img.width * px)
+            an, bn = min(n1, n), max(n1 - tile, n - img.height * px)
+            part = img.crop((round((ax - e) / px), round((n - an) / px), round((bx - e) / px), round((n - bn) / px))).convert("RGB")
+            w, h = round((bx - ax) * s), round((an - bn) * s)
+            if w > 0 and h > 0:
+                c.paste(part.resize((w, h), Image.LANCZOS), (round((ax - x0) * s), round((n1 - an) * s)))
+    for (i, j), c in canvas.items():
+        c.save(out / f"{i}_{j}.jpg", quality=78)
+    (out / "index.json").write_text(json.dumps(sorted(f"{i}_{j}" for i, j in want)))
+
 def tri_polygon(rings):
     """3D-Polygon (Außenring + Löcher) in Dreiecke zerlegen."""
     rings = [r[:-1] if np.allclose(r[0], r[-1]) else r for r in rings]
@@ -259,6 +283,7 @@ def main():
     h = terrain(args.raw); hmin = float(h.min())
     (h - hmin).astype(np.float32).tofile(args.out / "terrain.bin")
     ortho(args.raw, args.out / "ortho.jpg")
+    ortho_tiles(args.raw, args.out / "boden")
     wall, roof = buildings(args.raw, hmin)
     if not len(roof):
         sys.exit("keine Gebäude gefunden")
