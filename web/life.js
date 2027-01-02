@@ -36,14 +36,21 @@ export function createLife({ THREE, scene, map, ground, mobile }) {
 
   const lam = (c, o) => new THREE.MeshLambertMaterial({ color: c, ...o }), glass = lam(0x26323f, { emissive: 0x0b1018 }), tyre = lam(0x111111);
   const lampF = new THREE.MeshBasicMaterial({ color: 0xfff1c2 }), lampR = new THREE.MeshBasicMaterial({ color: 0xd31d1d });
-  const boxG = new THREE.BoxGeometry(1, 1, 1), wheelG = new THREE.CylinderGeometry(.32, .32, .22, 12).rotateZ(Math.PI / 2);
+  // Autos: Karosserie als Seitenprofil mit runden Kanten (vorn ist -z)
+  const shell = (points, width, bevel) => { const sh = new THREE.Shape(); points.forEach(([z, y], i) => sh[i ? 'lineTo' : 'moveTo'](z, y));
+    return new THREE.ExtrudeGeometry(sh, { depth: width - 2 * bevel, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4, curveSegments: 8 }).translate(0, 0, -(width - 2 * bevel) / 2).rotateY(-Math.PI / 2); };
+  const bodyG = shell([[-2.15, .38], [2.15, .38], [2.18, .95], [1.55, 1.04], [-.95, 1], [-2.12, .8]], 1.8, .16);
+  const cabinG = shell([[-1.05, .96], [1.75, .96], [1.25, 1.56], [-.3, 1.56]], 1.62, .1);
+  const roofG = shell([[-.34, 1.52], [1.28, 1.52], [1.2, 1.62], [-.26, 1.62]], 1.5, .045);
+  const tyreG = new THREE.TorusGeometry(.24, .11, 10, 20).rotateY(Math.PI / 2), hubG = new THREE.CylinderGeometry(.18, .18, .2, 14).rotateZ(Math.PI / 2);
+  const lampG = new THREE.BoxGeometry(.36, .13, .06), hub = lam(0xc4c9ce, { emissive: 0x202224 });
   const cars = Array.from({ length: mobile ? 8 : 18 }, () => {
     const g = new THREE.Group(), paint = lam(rand([0xb71c1c, 0x1f4e79, 0xdfe3e6, 0x2d2f33, 0x8a9098, 0xf2f2f0, 0x2e6b3f, 0xe0a21a]));
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(boxG, m); o.scale.set(w, h, d); o.position.set(x, y, z); g.add(o); };
-    const long = .9 + Math.random() * .25;
-    box(1.75, .55, 4.2 * long, paint, 0, .65, 0); box(1.62, .5, 2.1 * long, glass, 0, 1.15, .25); box(1.66, .09, 1.6 * long, paint, 0, 1.44, .3); // vorn ist -z
-    for (const x of [-.55, .55]) { box(.34, .14, .05, lampF, x, .72, -2.11 * long); box(.34, .14, .05, lampR, x, .72, 2.11 * long); }
-    for (const x of [-.85, .85]) for (const z of [-1.35, 1.35]) { const o = new THREE.Mesh(wheelG, tyre); o.position.set(x, .32, z * long); g.add(o); }
+    const long = .9 + Math.random() * .2;
+    const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z * long); g.add(o); return o; };
+    for (const [geo, m] of [[bodyG, paint], [cabinG, glass], [roofG, paint]]) add(geo, m, 0, 0, 0).scale.z = long;
+    for (const x of [-.55, .55]) { add(lampG, lampF, x, .72, -2.16); add(lampG, lampR, x, .82, 2.17); }
+    for (const x of [-.87, .87]) for (const z of [-1.38, 1.38]) { add(tyreG, tyre, x, .35, z); add(hubG, hub, x, .35, z); }
     scene.add(g); return { g, list: streets, speed: 6 + Math.random() * 5, v: 0, live: false };
   });
 

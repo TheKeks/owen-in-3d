@@ -106,7 +106,7 @@ export function buildChurch({ THREE, scene, ground, churchW, churchR, solid, key
     let k = 0;
     for (const [x, n, h] of [[2151, 1501, 13], [2152, 1480, 11]]) { const z = -n, y = ground(x, z);
       add(new THREE.CylinderGeometry(0.08, 0.24, h, 8), bark).position.set(x, y + h / 2, z);
-      for (let i = 0; i < 220; i++) { const a = i * 2.4, q = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1, t = i / 220, rr = (0.3 + q) * 2.4 * Math.sin(Math.PI * (0.12 + t * 0.85)), s = 0.16 + q * 0.2;
+      for (let i = 0; i < 220; i++) { const a = i * 2.4, q = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1, t = i / 220, rr = (0.3 + q) * 2.4 * Math.sin(Math.PI * (0.12 + t * 0.85)), s = 0.11 + q * 0.14;
         leaves.setMatrixAt(k++, m.makeScale(s, s * 1.5, s).setPosition(x + Math.cos(a) * rr, y + h * (0.4 + 0.65 * t), z + Math.sin(a) * rr)); }
       solid.add(key(x, z));
     }

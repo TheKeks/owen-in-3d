@@ -4,6 +4,7 @@ import { facades, grain, snow } from './facades.js';
 import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './world.js';
 import { splitTeck, buildTeck } from './teck.js';
 import { splitChurch, buildChurch } from './church.js';
+import { createGfx } from './gfx.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
 import { createLife } from './life.js';
@@ -91,9 +92,9 @@ const glow = { value: 0 }; // abends leuchten die Fenster
 const castle = splitTeck({ walls, roofs });
 const minster = splitChurch({ walls: castle.walls, roofs: castle.roofs });
 facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow });
-let cloudMat, crownMat;
+let cloudMat, crownMat, crownFar;
 { // Wolken
-  const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
+  const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 3);
   const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
   for (let i = 0; i < 90; i++) {
     const a = i / 3 | 0, r = n => Math.abs(Math.sin(n * 91.7) * 4375.85) % 1;
@@ -134,7 +135,7 @@ const track = (() => { // Teck-Trail vom Gipfel Richtung Städtle
 }
 track.build(THREE, scene);
 { // Bäume
-  const n = trees.length / 4, crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), crownMat = new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
+  const n = trees.length / 4, crown = crownFar = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), crownMat = new THREE.MeshLambertMaterial({ color: 0x4d7a38 }), n);
   const o = new THREE.Object3D();
   for (let i = 0; i < n; i++) {
     const [x, y, z, h] = trees.subarray(i * 4, i * 4 + 4);
@@ -446,6 +447,9 @@ $('go').onclick = () => { $('intro').style.display = 'none'; document.body.class
   if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
 if (new URLSearchParams(location.search).has('test')) window.owen = { fix, life, track, st, player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
+const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat });
+gfx.flags();
+const focus = { x: 0, y: 0, z: 0 };
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
@@ -522,7 +526,7 @@ renderer.setAnimationLoop(now => {
   $('speedo').innerHTML = riding ? `${Math.round(Math.abs(st.v) * 3.6)}<small>km/h</small>` : '';
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
-  train?.(dt); glide(dt); sky.update(dt);
+  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus);
   const hour = sky.hour;
   life.update(dt, { x: pos.x, z: pos.z, hour, night: glow.value > .6, moving: moved / Math.max(dt, 1e-3) > .5 ? (moved / dt > 8 ? 4 : 2.6) : 0, riding, speed: Math.abs(st.v), air: st.air, wet: sky.wet, flying });
   if (riding && !st.crash && !frozen && !games.racing) for (const c of life.cars) if (c.g.visible && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.7 && st.y - ground(pos.x, pos.z) < 1.4) { if (st.v + c.v > 5) crash(); else st.v = 0; }

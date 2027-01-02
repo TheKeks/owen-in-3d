@@ -21,8 +21,8 @@ export function createSky({ THREE, scene, camera, sun, amb, glow, clouds, info, 
     const el = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H)) * 180 / Math.PI;
     const k = THREE.MathUtils.clamp((el + 6) / 20, 0, 1), dusk = Math.max(0, 1 - Math.abs(el) / 7), grey = eff() ? eff().cloud_cover / 100 : 0;
     glow.value = THREE.MathUtils.clamp((5 - el) / 9, 0, 1);
-    sun.position.set(-Math.sin(H), Math.max(0.12, Math.sin(el * Math.PI / 180)), Math.cos(H));
-    sun.intensity = 2.1 * k * (1 - 0.5 * grey); amb.intensity = 0.55 + 0.75 * k + 0.2 * grey * k;
+    sun.userData.dir = (sun.userData.dir || new THREE.Vector3()).set(-Math.sin(H), Math.max(0.3, Math.sin(el * Math.PI / 180)), Math.cos(H)).normalize();
+    sun.intensity = 2.7 * k * (1 - 0.5 * grey); amb.intensity = 0.55 + 0.4 * k + 0.5 * grey * k; // Sonne kräftiger, damit man Schatten sieht
     sun.color.setRGB(1, 1 - 0.3 * dusk, 1 - 0.55 * dusk);
     scene.background.setHSL(0.59, 0.55 * (1 - 0.75 * grey), 0.07 + 0.68 * k);
     if (dusk > 0) scene.background.lerp(new THREE.Color(0xe58a55), dusk * 0.45 * (1 - grey));
