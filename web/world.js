@@ -183,7 +183,7 @@ export function buildStreets({ THREE, scene, map, ground, built, key, grain }) {
     pts.forEach((p, i) => p.urban = urban[i]);
     for (const side of [-1, 1]) { // Gehwege mit Bordstein im Ort
       const blocked = (a, b) => !a.urban || [a, b].some(p => onOther(p.x + p.ox * side * (half + 0.9), p.n + p.on * side * (half + 0.9), id, 0.6));
-      strip(layer(0xb4afa6, .24, 8), pts, side * half + (side < 0 ? -1.6 : 0), side * half + (side < 0 ? 0 : 1.6), blocked);
+      strip(layer(0xb4afa6, .24, 8), pts, side * half + (side < 0 ? -1.6 : 0), side * half + (side < 0 ? 0 : 1.6), (a, b) => blocked(a, b) || map.ohneGehweg?.(r.n, side, a.x, a.n));
       strip(layer(0xd8d5cd, .255, 9), pts, side * half - 0.09, side * half + 0.09, blocked);
     }
     const crossing = (a, b) => onOther(...mid(a, b), id, -0.3);

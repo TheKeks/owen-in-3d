@@ -7,6 +7,8 @@ import { splitChurch, buildChurch } from './church.js';
 import { createBoden } from './boden.js';
 import { kindStyles, resolveStyles, buildLandmarks } from './landmarks.js';
 import { buildDetails, mapTrees } from './details.js';
+import { houseStyles, edgeShapes, buildStrassen } from './strassen.js';
+import { buildStrom } from './strom.js';
 import { buildNeubau } from './neubau.js';
 import { createBake } from './bake.js';
 import { buildRails, railcar } from './rails.js';
@@ -31,7 +33,9 @@ try {
     get('walls.bin'), get('roofs.bin'), get('trees.bin'), get('map.json', 'json')]);
 } catch (e) { $('go').textContent = $('title').textContent = 'Daten werden noch gebaut – später neu laden. (' + e.message + ')'; throw e; }
 const S = meta.size;
-let roofColors = null;
+let roofColors = null, arten = { art: [], mast: [] };
+try { const r = await fetch('data/arten.json'); if (r.ok) arten = await r.json(); } catch { /* dann ohne */ }
+map.kinds = [...(map.kinds || []), ...arten.art]; edgeShapes(map);
 try { // Dachfarben aus dem Luftbild, je Dreieck drei Byte
   const r = await fetch('data/dachfarbe.bin'), b = r.ok && new Uint8Array(await r.arrayBuffer());
   if (b && b.length * 3 === roofs.length) {
@@ -116,7 +120,7 @@ function mesh(data, color, cover = 0.45) {
 const glow = { value: 0 }; // abends leuchten die Fenster
 const castle = splitTeck({ walls, roofs });
 const minster = splitChurch({ walls: castle.walls, roofs: castle.roofs });
-const styles = [...resolveStyles(map), ...kindStyles(map)], faces = facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow, styles, roofColors });
+const styles = [...resolveStyles(map), ...houseStyles(), ...kindStyles(map)], faces = facades({ THREE, scene, walls: minster.walls, roofs: minster.roofs, glow, styles, roofColors });
 let cloudMat, crownMat, crownFar, trunkMesh;
 const bake = createBake({ THREE, scene, mobile });
 cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.4 }); // Farbe und Dichte der Wolken, gezeichnet im Himmel (gfx.js)
@@ -477,6 +481,8 @@ const neubau = bake.build(() => buildNeubau({ THREE, scene, ground, solid, built
 const details = bake.build(() => buildDetails({ THREE, scene, map, ground, solid, built, key, mobile }));
 if (window.owen) Object.assign(window.owen, { details, renderer });
 const landmarks = bake.build(() => buildLandmarks({ THREE, scene, map, ground, styles, faces, glow, built, key, mobile }));
+const strassen = bake.build(() => buildStrassen({ THREE, scene, map, ground, roofs: minster.roofs, styles, solid, built, key, glow }));
+bake.build(() => buildStrom({ THREE, scene, ground, solid, key, masts: arten.mast }));
 const boden = createBoden({ THREE, scene, material: terrainMat, map, ground, built, key, mobile });
 const gfx = createGfx({ THREE, scene, renderer, sun, mobile, trees, crown: crownFar, crownMat, terrainMat, cloudMat });
 bake.finish([trunkMesh]);
@@ -560,7 +566,7 @@ renderer.setAnimationLoop(now => {
   $('speedo').innerHTML = riding ? `${Math.round(Math.abs(st.v) * 3.6)}<small>km/h</small>` : '';
   if (flashFor > 0 && (flashFor -= dt) <= 0 && !st.crash) $('flash').textContent = '';
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
-  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); bake.update(pos.x, pos.z); landmarks.update(); neubau.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
+  train?.(dt); glide(dt); sky.update(dt); focus.x = pos.x; focus.z = pos.z; focus.y = ground(pos.x, pos.z); gfx.update(focus); bake.update(pos.x, pos.z); landmarks.update(); neubau.update(); strassen.update(); boden.update(focus, pos.y - focus.y, snow.value < .3, dt);
   const hour = sky.hour;
   life.update(dt, { x: pos.x, z: pos.z, hour, night: glow.value > .6, moving: moved / Math.max(dt, 1e-3) > .5 ? (moved / dt > 8 ? 4 : 2.6) : 0, riding, speed: Math.abs(st.v), air: st.air, wet: sky.wet, flying });
   if (riding && !st.crash && !frozen && !games.racing) for (const c of life.cars) if (c.g.visible && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.7 && st.y - ground(pos.x, pos.z) < 1.4) { if (st.v + c.v > 5) crash(); else st.v = 0; }

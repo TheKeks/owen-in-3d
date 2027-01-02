@@ -85,6 +85,7 @@ export function buildDetails({ THREE, scene, map, ground, solid, built, key, mob
     for (let row = 0; row < 6; row++) for (let a = 1.6; a < L - 1.3; a += 2.6) { const b = (2.8 + Math.floor(row / 2) * 16 + (row % 2) * 11) * sg, x = from[0] + ux * a - un * b, n = from[1] + un * a + ux * b, q = rnd(x * 3 + n);
       if (q > (mobile ? .35 : .5) || !inside(s.p, x, n) || !inside(s.p, x - un * 2 * sg, n + ux * 2 * sg) || built.has(key(x, -n)) || cars.length > 260) continue;
       cars.push([x, n, Math.atan2(un, ux) + (q < .2 ? Math.PI : 0)]); for (const e of [-1.5, 0, 1.5]) solid.add(key(x - un * e, -(n + ux * e))); } }
+  cars.push(...(map.autos || []));
   const paint = place(paintG, lam(0xffffff), cars); place(rest, vc, cars);
   if (paint) cars.forEach((c, i) => paint.setColorAt(i, col.set([0xd9dcdf, 0x2b2d31, 0x8a9096, 0x9f2420, 0x24486e, 0xf3f3f1, 0x55585c, 0x3c5a45][Math.floor(rnd(c[0] + c[1]) * 8)])));
   Object.assign(stats, { autos: cars.length, bank: at('bench').length, grab: graves.length, tor: goals.length, spiel: play.length });
