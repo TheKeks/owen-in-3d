@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { initGames } from './games.js';
+import { facades, grain } from './facades.js';
+import { createAvatar } from './avatar.js';
+import { createSky } from './sky.js';
 const $ = id => document.getElementById(id);
 let loaded = 0;
 const get = async (f, type) => {
@@ -65,46 +68,18 @@ function ground(x, z) {
   g.computeVertexNormals();
   const tex = new THREE.TextureLoader().load('data/ortho.jpg');
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex })));
+  scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ map: tex }), 0.35)));
 }
 function mesh(data, color) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })));
+  scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), 0.3)));
 }
-function tinted(data, palette) { // Farbe je 30-m-Feld, damit nicht jedes Haus gleich aussieht
-  const g = new THREE.BufferGeometry(), col = new Float32Array(data.length), c = new THREE.Color();
-  for (let i = 0; i < data.length; i += 9) {
-    const h = Math.abs(Math.sin(Math.round(data[i] / 14) * 12.9898 + Math.round(data[i + 2] / 14) * 78.233) * 43758.5453);
-    c.setHex(palette[Math.floor((h % 1) * palette.length)]);
-    for (let k = 0; k < 9; k += 3) c.toArray(col, i + k);
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(data, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  scene.add(m); return m;
-}
-const houses = tinted(walls, [0xf1e9d8, 0xe8d9b5, 0xf6f3ec, 0xd9c3a5, 0xcfd6d4, 0xe6cfc0]);
 const glow = { value: 0 }; // abends leuchten die Fenster
-{ // Fenster: Raster im Shader, Höhe über Gelände je Eckpunkt
-  const h = new Float32Array(walls.length / 3);
-  for (let i = 0; i < h.length; i++) h[i] = walls[i * 3 + 1] - ground(walls[i * 3], walls[i * 3 + 2]);
-  houses.geometry.setAttribute('up', new THREE.BufferAttribute(h, 1));
-  houses.material.onBeforeCompile = s => {
-    s.uniforms.glow = glow;
-    s.vertexShader = 'attribute float up; varying float vUp; varying float vAlong;\n' + s.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nvUp = up; vec2 tg = normalize(vec2(-normal.z, normal.x) + 1e-5); vAlong = dot(position.xz, tg);');
-    s.fragmentShader = 'uniform float glow; varying float vUp; varying float vAlong;\n' + s.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 cell = vec2(vAlong / 2.3, (vUp - 0.35) / 2.8), f = fract(cell);
-        float win = step(0.3, f.x) * step(f.x, 0.72) * step(0.3, f.y) * step(f.y, 0.78) * step(0.0, cell.y) * step(vUp, 13.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.12, 0.17), win);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(1.0, 0.75, 0.3) * win * glow * step(0.45, fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453));`);
-  };
-}
-tinted(roofs, [0xa8503c, 0x8f3f30, 0xb5654a, 0x7a4a3c, 0x5c5a5a]);
+facades({ THREE, scene, walls, roofs, glow });
+let cloudMat;
 { // Wolken
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
+  const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
   const clouds = new THREE.InstancedMesh(geo, m, 90), o = new THREE.Object3D();
   for (let i = 0; i < 90; i++) {
     const a = i / 3 | 0, r = n => Math.abs(Math.sin(n * 91.7) * 4375.85) % 1;
@@ -143,8 +118,8 @@ function ribbons(list, width, color, lift) {
   }
   mesh(new Float32Array(pos), color);
 }
-ribbons(map.roads, t => ({ primary: 8, secondary: 7, tertiary: 6, residential: 5 })[t] || 2.2, 0x777777, 0.35);
-ribbons(map.water, t => t === 'river' ? 7 : 2, 0x4a86b8, 0.25);
+ribbons(map.roads, t => ({ primary: 7, secondary: 6.5, tertiary: 5.5, residential: 4.5 })[t] || 1.8, 0x62625f, 0.22);
+ribbons(map.water, t => t === 'river' ? 3.5 : 1.2, 0x3d6272, 0.12);
 
 // Teckbahn: Gleise aneinanderhängen und einen Zug darauf pendeln lassen
 let train = null;
@@ -307,13 +282,20 @@ stick.onpointerdown = e => { stick.setPointerCapture(e.pointerId); move(e); };
 stick.onpointermove = e => { if (stick.hasPointerCapture(e.pointerId)) move(e); };
 stick.onpointerup = stick.onpointercancel = () => { joy.x = joy.y = 0; knob.style.transform = ''; };
 
-function daylight(t) {
-  const a = (t - 6) / 14 * Math.PI, up = Math.max(0, Math.sin(a));
-  glow.value = THREE.MathUtils.clamp((0.35 - up) * 3, 0, 1);
-  sun.position.set(Math.cos(a), up + 0.1, 0.5); sun.intensity = up * 2.2; amb.intensity = 0.35 + up;
-  scene.background.setHSL(0.58, 0.55, 0.08 + up * 0.65); scene.fog.color.copy(scene.background);
-}
-$('time').oninput = e => daylight(+e.target.value); daylight(14);
+const sky = createSky({ THREE, scene, camera, sun, amb, glow, clouds: cloudMat, info: $('clock') });
+$('time').oninput = e => sky.set(+e.target.value);
+$('now').onclick = e => { sky.set(null); e.target.blur(); };
+
+// Spielfigur: Aussehen und Name aus dem Startbildschirm, nichts wird gespeichert
+const avatar = createAvatar({ THREE, scene });
+let third = true, heading = 0;
+const dress = () => avatar.style({ shirt: $('c-shirt').value, pants: $('c-pants').value, hair: $('c-hair').value, skin: $('c-skin').value });
+for (const id of ['c-shirt', 'c-pants', 'c-hair', 'c-skin']) $(id).oninput = dress;
+$('random').onclick = () => { const pick = l => l[Math.random() * l.length | 0];
+  $('c-shirt').value = pick(['#6a3df0', '#d62828', '#1d7874', '#f4a300', '#111111', '#f2f2f2']); $('c-pants').value = pick(['#2b3a55', '#222222', '#7a6a4f', '#4a4a4a']);
+  $('c-hair').value = pick(['#5a3a22', '#1a1412', '#d8b26a', '#a8461f', '#999999']); $('c-skin').value = pick(['#f1c7a5', '#e8b998', '#c68c63', '#8d5a3b']); dress(); };
+dress();
+$('view').onclick = e => { third = !third; e.target.firstChild.textContent = third ? '👁 Ich-Ansicht' : '🧍 Verfolger'; e.target.blur(); };
 
 const mm = $('map').getContext('2d'), base = document.createElement('canvas');
 base.width = base.height = 340;
@@ -329,7 +311,7 @@ $('map').onclick = e => {
   const r = e.target.getBoundingClientRect(); if (games.mapClick((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S)) return;
   goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
 
-const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => { $('time').value = t; daylight(t); } });
+const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => sky.set(t) });
 { // Burg Teck: Fahne und Sprungziel
   const [x, n] = games.teck, y = ground(x, -n);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
@@ -377,14 +359,16 @@ if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
 }
 $('title').textContent = 'Owen in 3D';
 $('go').disabled = false; $('go').textContent = 'Los geht’s';
-$('go').onclick = () => { $('intro').style.display = 'none'; sound(523, 784); };
-if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins, scene };
+$('go').onclick = () => { $('intro').style.display = 'none'; avatar.setName($('name').value.trim()); sound(523, 784);
+  if ($('go').dataset.started) return; $('go').dataset.started = 1;
+  if (start) { goto(...free(start.p, 6)); if (flying) toggleFly(); pitch = 0.08; visit(map.places.find(p => p.n === 'Marienkirche')?.p || start.p); heading = yaw; } };
+if (new URLSearchParams(location.search).has('test')) window.owen = { player, games, pos, sound, solid, coins, scene, sky, avatar, camera };
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
   let s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joy.x;
-  if (player.bike && !flying) { yaw += s * dt * 1.8; s = 0; } // auf dem Rad lenkt der Steuerkreis
+  if (!flying && (player.bike || third)) { yaw += s * dt * (player.bike ? 1.8 : 2.2); s = 0; } // Steuerkreis lenkt
   yaw += ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * dt * 2;
   let v = (flying ? 60 : keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.97 ? 14 : 5) * dt; // Joystick ganz durchdrücken = rennen
   if (player.bike && !flying) { // Rad: bergab schneller
@@ -395,14 +379,27 @@ renderer.setAnimationLoop(now => {
   const fw = player.bike && !flying ? (speed > 0 ? 1 : 0) : f;
   const dx = (Math.sin(yaw) * fw + Math.cos(yaw) * s) * v, dz = (-Math.cos(yaw) * fw + Math.sin(yaw) * s) * v;
   const nx = THREE.MathUtils.clamp(pos.x + dx, 1, S - 1), nz = THREE.MathUtils.clamp(pos.z + dz, 1 - S, -1);
+  const ox = pos.x, oz = pos.z;
   if (flying || !solid.has(key(nx, pos.z))) pos.x = nx;
   if (flying || !solid.has(key(pos.x, nz))) pos.z = nz;
   alt = THREE.MathUtils.clamp(alt + ((keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0)) * 50 * dt, 10, 600);
   camera.position.set(pos.x, ground(pos.x, pos.z) + (flying ? alt : 1.7), pos.z);
   camera.rotation.set(flying && !pitch ? -0.35 : -pitch, -yaw, 0, 'YXZ');
   player.y = camera.position.y;
+  const mx = pos.x - ox, mz = pos.z - oz, moved = Math.hypot(mx, mz);
+  if (moved > 0.001) heading = fw < 0 ? yaw : Math.atan2(mx, -mz); else if (!f) heading += Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading)) * Math.min(1, dt * 3);
+  avatar.root.visible = third && !flying && !tour;
+  avatar.root.position.set(pos.x, ground(pos.x, pos.z), pos.z);
+  avatar.update(dt, moved / Math.max(dt, 1e-3), heading);
+  if (avatar.root.visible) { // Kamera hinter der Figur, vor Wänden näher ran
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw), want = 4.8;
+    let d = 0.6; while (d < want && !solid.has(key(pos.x - fx * (d + 0.4), pos.z - fz * (d + 0.4)))) d += 0.2;
+    const cx = pos.x - fx * d, cz = pos.z - fz * d;
+    camera.position.set(cx, Math.max(ground(cx, cz) + 0.4, ground(pos.x, pos.z) + 2.1 + d * 0.16 + pitch * 2.5), cz);
+    camera.rotation.set(-0.12 - pitch * 0.7, -yaw, 0, 'YXZ');
+  }
   if (tour) { tourStep(dt); camera.position.set(pos.x, ground(pos.x, pos.z) + alt, pos.z); camera.rotation.set(-pitch, -yaw, 0, 'YXZ'); }
-  train?.(dt); glide(dt);
+  train?.(dt); glide(dt); sky.update(dt);
   let goal; try { goal = games.update(dt); } catch (e) { console.error(e); } // ein Spielfehler soll nie das Bild einfrieren
   if (goal?.alt != null && flying && !keys.Space && !keys.KeyC) { // Flughilfe: Höhe sanft zum nächsten Ring
     alt += THREE.MathUtils.clamp(goal.alt - (ground(pos.x, pos.z) + alt), -40 * dt, 40 * dt);

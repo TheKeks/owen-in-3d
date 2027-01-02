@@ -31,6 +31,10 @@ button{touch-action:manipulation}
 #go{padding:12px;border:0;border-radius:10px;background:#6a3df0;color:#fff;font-weight:600;font-size:16px}
 #go:disabled{background:#999}
 #menu{display:none}
+#creator{display:flex;flex-direction:column;gap:6px;margin:8px 0;touch-action:auto}
+#creator div{display:flex;gap:8px}#creator label{flex:1;font-size:12px;text-align:center}#creator input[type=color]{height:36px;padding:0;border:0;background:none}
+#creator input,#creator button{padding:6px;box-sizing:border-box}
+@media(pointer:coarse){#game{bottom:64px}}
 .more#help{width:100%}
 @media(pointer:coarse){#menu{display:block}#hud:not(.open) .more{display:none}#hud{max-width:160px}.keys{display:none}}
 @media(pointer:fine){.touch{display:none}}
@@ -47,8 +51,11 @@ button{touch-action:manipulation}
   <select id="places"><option value="">Springe zu …</option></select>
   <select id="games"><option value="">Minispiele …</option></select>
   <button id="fly">Fliegen<span class="keys"> (F)</span></button>
-  <label class="more">Uhrzeit <input id="time" type="range" min="5" max="22" step="0.25" value="14"></label>
+  <label class="more">Uhrzeit <input id="time" type="range" min="0" max="23.75" step="0.25" value="12"></label>
+  <button class="more" id="now">🕒 Echte Uhrzeit</button>
+  <span id="clock"></span>
   <span id="coins"></span>
+  <button id="view">👁 Ich-Ansicht</button>
   <button id="menu">⚙️ Mehr</button>
   <button class="more" id="help">❓ Hilfe</button>
 </div>
@@ -56,6 +63,9 @@ button{touch-action:manipulation}
 <div id="intro"><div>
   <h1>Owen in 3D</h1>
   <p>Das Städtle und die Teck zum Rumlaufen, Fliegen und Zocken.</p>
+  <div id="creator"><input id="name" maxlength="14" placeholder="Dein Spielername" autocomplete="off">
+  <div><label>Shirt<input type="color" id="c-shirt" value="#6a3df0"></label><label>Hose<input type="color" id="c-pants" value="#2b3a55"></label><label>Haare<input type="color" id="c-hair" value="#5a3a22"></label><label>Haut<input type="color" id="c-skin" value="#e8b998"></label></div>
+  <button id="random">🎲 Zufall</button><small>Nichts wird gespeichert: Seite zu, Figur weg.</small></div>
   <ul class="touch"><li>Links unten: Steuerkreis (ganz durchdrücken = rennen)</li><li>Wischen: umschauen</li><li>Beim Fliegen: ▲ ▼</li><li>Karte antippen: groß, dann Ziel antippen</li></ul>
   <ul class="keys"><li>WASD / Pfeile, Shift = rennen</li><li>Maus ziehen: umschauen</li><li>F = fliegen, Leertaste / C = hoch / runter</li><li>Karte anklicken: groß, dann Ziel wählen</li></ul>
   <p>Sammle die Teck-Taler und probier die Minispiele (Menü oben links oder lila Leuchtsäulen).</p>
@@ -65,7 +75,7 @@ button{touch-action:manipulation}
 <canvas id="map" class="box" width="340" height="340"></canvas>
 <div id="stick"><div id="knob"></div></div>
 <div id="updown"><button id="up" aria-label="Steigen">▲</button><button id="down" aria-label="Sinken">▼</button></div>
-<div id="credit">Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (Daten verändert) · © OpenStreetMap-Mitwirkende</div>
+<div id="credit">Datenquelle: LGL, www.lgl-bw.de, dl-de/by-2-0 (Daten verändert) · © OpenStreetMap-Mitwirkende · Wetter: Open-Meteo.com</div>
 <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -139,7 +139,7 @@ export function initGames({ THREE, scene, map, ground, player, goto, size, toLoc
       if (navigator.share) navigator.share({ text }).catch(() => {});
       else navigator.clipboard?.writeText(text).then(() => share.textContent = '✓ Kopiert');
     };
-    share.textContent = '📤 Ergebnis teilen'; if (active?.g.id === 'nacht') daylight(14); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + (msg.startsWith('🏆') ? 12000 : 5000) : 0; } // Ergebnis kurz stehen lassen
+    share.textContent = '📤 Ergebnis teilen'; if (active?.g.id === 'nacht') daylight(null); hint.textContent = ''; group.clear(); active = null; player.bike = false; info.textContent = msg || ''; btn.hidden = true; panel.hidden = !msg; hold = msg ? Date.now() + (msg.startsWith('🏆') ? 12000 : 5000) : 0; } // Ergebnis kurz stehen lassen
   function begin(g) { stop(); active = { g, time: 0, tick: g.start() }; panel.hidden = false; btn.hidden = false; share.hidden = true; btn.textContent = 'Abbrechen'; }
   btn.onclick = () => { if (active) stop('Abgebrochen.'); else if (near) begin(near); btn.blur(); };
   for (const [i, g] of games.entries()) $('games').add(new Option(g.name, i));

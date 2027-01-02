@@ -1,0 +1,51 @@
+// echte Uhrzeit (Owen) und aktuelles Wetter
+export function createSky({ THREE, scene, camera, sun, amb, glow, clouds, info }) {
+  const LAT = 48.59 * Math.PI / 180;
+  const berlin = () => { const p = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    return +p.find(x => x.type === 'hour').value % 24 + +p.find(x => x.type === 'minute').value / 60; };
+  let manual = null, weather = null, drops = null;
+  function apply() {
+    const now = new Date(), utc = now.getUTCHours() + now.getUTCMinutes() / 60, clock = berlin(), t = manual ?? clock;
+    const day = (now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5;
+    const dec = -23.44 * Math.PI / 180 * Math.cos(2 * Math.PI * (day + 10) / 365);
+    const solar = t - (clock - utc) + 9.45 / 15, H = (solar - 12) * Math.PI / 12;
+    const el = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(H)) * 180 / Math.PI;
+    const k = THREE.MathUtils.clamp((el + 6) / 20, 0, 1), dusk = Math.max(0, 1 - Math.abs(el) / 7), grey = weather ? weather.cloud_cover / 100 : 0;
+    glow.value = THREE.MathUtils.clamp((5 - el) / 9, 0, 1);
+    sun.position.set(-Math.sin(H), Math.max(0.12, Math.sin(el * Math.PI / 180)), Math.cos(H));
+    sun.intensity = 2.1 * k * (1 - 0.5 * grey); amb.intensity = 0.55 + 0.75 * k + 0.2 * grey * k;
+    sun.color.setRGB(1, 1 - 0.3 * dusk, 1 - 0.55 * dusk);
+    scene.background.setHSL(0.59, 0.55 * (1 - 0.75 * grey), 0.07 + 0.68 * k);
+    if (dusk > 0) scene.background.lerp(new THREE.Color(0xe58a55), dusk * 0.45 * (1 - grey));
+    scene.fog.color.copy(scene.background);
+    clouds.color.setScalar(0.18 + 0.82 * k - 0.25 * grey * k); clouds.opacity = 0.25 + 0.65 * grey;
+    const hh = String(Math.floor(clock)).padStart(2, '0'), mm = String(Math.round((clock % 1) * 60) % 60).padStart(2, '0');
+    info.textContent = `🕒 ${hh}:${mm} Uhr` + (weather ? ` · ${Math.round(weather.temperature_2m)} °C` : '');
+  }
+  function precipitation(snow) {
+    const n = 1500, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i += 3) pos.set([Math.random() * 60 - 30, Math.random() * 30, Math.random() * 60 - 30], i);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ color: snow ? 0xffffff : 0x9fb8d8, size: snow ? 0.16 : 0.07, transparent: true, opacity: 0.8 }));
+    p.frustumCulled = false; scene.add(p); return { p, speed: snow ? 2 : 14 };
+  }
+  async function load() {
+    try {
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=48.587&longitude=9.45&current=temperature_2m,precipitation,snowfall,cloud_cover');
+      weather = (await r.json()).current;
+      if (drops) { scene.remove(drops.p); drops = null; }
+      if (weather.precipitation > 0 || weather.snowfall > 0) drops = precipitation(weather.snowfall > 0);
+    } catch {}
+    apply();
+  }
+  load(); setInterval(apply, 30000); setInterval(load, 900000); apply();
+  return {
+    set(t) { manual = t; apply(); },
+    update(dt) {
+      if (!drops) return;
+      const a = drops.p.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) { let y = a.getY(i) - drops.speed * dt; if (y < 0) y += 30; a.setY(i, y); }
+      a.needsUpdate = true; drops.p.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
+    },
+  };
+}
