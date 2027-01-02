@@ -286,7 +286,7 @@ def osm(raw):
                     [("Rathaus", 48.5878, 9.4487), ("Marienkirche", 48.5870, 9.4470), ("Bahnhof", 48.5880, 9.4430), ("Burg Teck", 48.5878, 9.4683)]]
     for el in elements:
         t = el.get("tags", {})
-        if t.get("detail"):
+        if "=" in t.get("detail", ""):  # fremde OSM-Tags namens detail ignorieren
             k, v = t["detail"].split("=", 1)
             if "line" in el:
                 pts = [local(g["lat"], g["lon"]) for g in el["line"]]
