@@ -193,6 +193,14 @@ def to_utm(lat, lon):
 PBF = "https://download.geofabrik.de/europe/germany/baden-wuerttemberg/stuttgart-regbez-latest.osm.pbf"
 BBOX = (48.55, 9.40, 48.63, 9.50)  # Süd, West, Nord, Ost
 
+# nur Baudenkmäler und öffentliche Häuser, deren Fassade von Hand nachgebaut ist
+LANDMARKS = {("teckstrasse", n) for n in ("11", "15", "17", "19")} | {("kirchheimerstrasse", "51"), ("kirchheimerstrasse", "53"),
+    ("marktstrasse", "4"), ("marktstrasse", "6"), ("marktstrasse", "12"), ("steigstrasse", "3"), ("kirchstrasse", "3"),
+    ("bahnhofstrasse", "16"), ("eisenbahnstrasse", "1"), ("rathausstrasse", "8"), ("beurenerstrasse", "20")}
+def landmark(t):
+    s = re.sub(r"str\.?$", "strasse", t.get("addr:street", "").lower().replace("ß", "ss").replace("-", "").replace(" ", ""))
+    return (s, t.get("addr:housenumber", "").lower()) in LANDMARKS and t.get("addr:city", "Owen").startswith("Owen")
+
 def read_osm(path):
     """Straßen, Gewässer und benannte Orte aus einem OSM-Auszug, im Overpass-Format."""
     import osmium
@@ -204,12 +212,15 @@ def read_osm(path):
         way_line = o.is_way() and ("highway" in o.tags or "waterway" in o.tags or o.tags.get("railway") == "rail")
         poi = "name" in o.tags and (any(k in o.tags for k in ("amenity", "historic", "leisure"))
                                     or o.tags.get("railway") == "station" or o.tags.get("natural") == "peak")
-        if not (way_line or poi):
+        house = "addr:housenumber" in o.tags and landmark({t.k: t.v for t in o.tags})
+        if not (way_line or poi or house):
             continue
         tags = {t.k: t.v for t in o.tags}
+        if house:
+            tags["landmark"] = "yes"
         if o.is_node():
             g = {"lat": o.location.lat, "lon": o.location.lon}
-            if poi and inbox(g):
+            if (poi or house) and inbox(g):
                 out.append({"tags": tags, **g})
             continue
         pts = [{"lat": n.location.lat, "lon": n.location.lon} for n in o.nodes if n.location.valid()]
@@ -222,7 +233,7 @@ def read_osm(path):
     return out
 
 def osm(raw):
-    cache = raw / "osm4.json"
+    cache = raw / "osm5.json"
     if not cache.exists():
         pbf = raw / "region.osm.pbf"
         try:
@@ -239,7 +250,7 @@ def osm(raw):
             pbf.unlink()  # nur den kleinen Ausschnitt im Cache behalten
         except (requests.RequestException, RuntimeError) as ex:
             print("Karte: Download fehlgeschlagen:", ex, flush=True)
-    roads, water, places, rails = [], [], [], []
+    roads, water, places, rails, houses = [], [], [], [], {}
     def local(lat, lon):
         x, y = to_utm(lat, lon)
         return [round(x - E0, 1), round(y - N0, 1)]
@@ -252,6 +263,11 @@ def osm(raw):
                     [("Rathaus", 48.5878, 9.4487), ("Marienkirche", 48.5870, 9.4470), ("Bahnhof", 48.5880, 9.4430), ("Burg Teck", 48.5878, 9.4683)]]
     for el in elements:
         t = el.get("tags", {})
+        if t.get("landmark"):
+            c = el.get("center") or el
+            p = local(c["lat"], c["lon"])
+            if inside(p):
+                houses[f'{t["addr:street"]} {t["addr:housenumber"]}'] = p
         if "geometry" in el and ("highway" in t or "waterway" in t):
             pts = [local(g["lat"], g["lon"]) for g in el["geometry"]]
             if any(map(inside, pts)):
@@ -269,7 +285,28 @@ def osm(raw):
                     places.append({"n": t["name"], "p": p, "r": rank})
     key = re.compile(r"teck|rathaus|marienkirche|bahnhof|^owen$", re.I)
     places.sort(key=lambda q: (not key.search(q["n"]), q["r"], q["n"]))
-    return {"roads": roads, "water": water, "rails": rails, "places": places[:40]}
+    return {"roads": roads, "water": water, "rails": rails, "places": places[:40], "houses": houses}
+
+def roof_colors(roof, photo, out):
+    """Je Gebäude die Dachfarbe aus dem Luftbild (sonnige Seite), als 3 Byte je Dachdreieck."""
+    img = np.asarray(Image.open(photo).convert("RGB")).astype(np.float32); s = img.shape[0] / SIZE
+    t = roof.reshape(-1, 3, 3)
+    # Dreiecke mit gemeinsamen Eckpunkten gehören zu einem Gebäude
+    _, ids = np.unique(np.round(t.reshape(-1, 3) * 5).astype(int), axis=0, return_inverse=True)
+    ids = ids.reshape(-1, 3)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    a = np.concatenate([ids[:, 0], ids[:, 0]]); b = np.concatenate([ids[:, 1], ids[:, 2]]); n = ids.max() + 1
+    lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(n, n)), directed=False)[1][ids[:, 0]]
+    w = np.array([[i, j, 6 - i - j] for i in range(1, 5) for j in range(1, 6 - i)]) / 6
+    p = np.einsum("kv,tvc->tkc", w, t)
+    px = img[np.clip((-p[..., 2] * -1 + SIZE) * s, 0, img.shape[0] - 1).astype(int), np.clip(p[..., 0] * s, 0, img.shape[1] - 1).astype(int)]
+    res = np.zeros((len(t), 3), np.uint8)
+    order = np.argsort(lab, kind="stable"); cuts = np.flatnonzero(np.diff(lab[order])) + 1
+    for g in np.split(order, cuts):
+        c = px[g].reshape(-1, 3); lum = c.sum(1)
+        res[g] = np.median(c[lum >= np.median(lum)], axis=0)
+    res.tofile(out)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -288,6 +325,7 @@ def main():
     if not len(roof):
         sys.exit("keine Gebäude gefunden")
     wall.tofile(args.out / "walls.bin"); roof.tofile(args.out / "roofs.bin")
+    roof_colors(roof, args.out / "ortho.jpg", args.out / "dachfarbe.bin")
     tr = trees(args.raw, hmin, h, footprint_mask(wall, roof))
     tr.tofile(args.out / "trees.bin")
     (args.out / "map.json").write_text(json.dumps(osm(args.raw), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
