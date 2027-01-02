@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { initGames } from './games.js';
 import { facades, grain, snow } from './facades.js';
 import { removeBridgeHouses, makeDecks, buildBridges, buildStreets } from './world.js';
+import { splitTeck, buildTeck } from './teck.js';
 import { createAvatar } from './avatar.js';
 import { createSky } from './sky.js';
 import { createLife } from './life.js';
@@ -86,7 +87,8 @@ function mesh(data, color, cover = 0.45) {
   scene.add(new THREE.Mesh(g, grain(new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), 0.3, cover)));
 }
 const glow = { value: 0 }; // abends leuchten die Fenster
-facades({ THREE, scene, walls, roofs, glow });
+const castle = splitTeck({ walls, roofs });
+facades({ THREE, scene, walls: castle.walls, roofs: castle.roofs, glow });
 let cloudMat, crownMat;
 { // Wolken
   const m = cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false }), geo = new THREE.IcosahedronGeometry(1, 1);
@@ -217,6 +219,8 @@ for (let i = 0; i < walls.length; i += 9) for (const [a, b] of [[0, 3], [3, 6], 
 
 buildStreets({ THREE, scene, map, ground, built, key, grain });
 buildBridges({ THREE, scene, map, bridges: fix.bridges, deck, land, solid, key, grain });
+
+const teck = buildTeck({ THREE, scene, map, ground, castleW: castle.castleW, castleR: castle.castleR, solid, key, glow });
 
 const pos = new THREE.Vector3(S / 2, 0, -S / 2);
 let yaw = 0, pitch = 0, flying = false, alt = 120;
@@ -383,12 +387,7 @@ $('map').onclick = e => {
   goto((e.clientX - r.left) / r.width * S, (1 - (e.clientY - r.top) / r.height) * S); };
 
 const games = initGames({ THREE, scene, map, ground, player, goto, size: S, toLocal, free, sound, daylight: t => sky.set(t), track });
-{ // Burg Teck: Fahne und Sprungziel
-  const [x, n] = games.teck, y = ground(x, -n);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 40), new THREE.MeshLambertMaterial({ color: 0x555555 }));
-  pole.position.set(x, y + 20, -n);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshBasicMaterial({ color: 0xffd21f, side: THREE.DoubleSide }));
-  flag.position.set(x + 7, y + 36, -n); scene.add(pole, flag);
+{ // Sprungziele
   $('places').add(new Option('🏰 Burg Teck', 'teck'), 1);
   $('places').add(new Option('🎬 Rundflug', 'tour'), 1);
 }
@@ -423,7 +422,7 @@ function tourStep(dt) {
 function endTour() { tour = null; alt = Math.max(alt, 40); }
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, () => { if (tour) endTour(); });
 $('places').onchange = e => { if (tour) endTour(); if (e.target.value === 'tour') startTour(); else if (e.target.value === 'teck') { // Luftansicht auf die Burg
-    const [x, n] = games.teck; const from = [x - 190, n - 110]; player.set(from, { flying: true, alt: ground(x, -n) - ground(from[0], -from[1]) + 75, face: games.teck }); pitch = 0.28;
+    const from = [3625, 1902]; player.set(from, { flying: true, alt: 446 - ground(from[0], -from[1]), face: [3688, 1862] }); pitch = 0.06; // Blick auf die Talseite der Burg
   } else { const p = map.places[e.target.value]; if (p) visit(p.p); } e.target.value = ''; e.target.blur(); };
 if (start) { // Start: Überblick über das Städtle mit Blick zur Teck
   const [x, n] = start.p; player.set([x - 220, n - 60], { flying: true, alt: 90, face: games.teck }); pitch = 0.3;
@@ -529,5 +528,6 @@ renderer.setAnimationLoop(now => {
   for (const c of coins) if (c.visible) mm.fillRect(c.position.x * k - 3, 340 + c.position.z * k - 3, 6, 6);
   mm.save(); mm.translate(px, py); mm.rotate(yaw); mm.globalAlpha = games.hideMe ? 0 : 1; mm.fillStyle = '#d22';
   mm.beginPath(); mm.moveTo(0, -10); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.fill(); mm.restore();
+  teck.update();
   if (!window.norender) renderer.render(scene, camera);
 });
