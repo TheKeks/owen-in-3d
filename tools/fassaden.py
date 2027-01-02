@@ -1,12 +1,19 @@
 """Schneidet zu jedem Haus die besten Fassadenansichten aus freien 360-Grad-Strassenfotos (Panoramax, CC-BY-SA 4.0) entzerrt aus.
 Dient nur als Arbeitsvorlage zum Nachbauen, die Bilder werden nicht Teil des Spiels."""
-import collections, io, json, math, os, sys, urllib.request
+import collections, io, json, math, os, time, urllib.error, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from pyproj import Transformer
 OUT = 'fassaden'; os.makedirs(OUT, exist_ok=True)
 UA = {'User-Agent': 'owen-in-3d (github.com/TheKeks/owen-in-3d)'}
-get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
+def get(u):
+    for k in range(7):  # langsam laden und bei 429 so lange warten, wie der Server es will
+        time.sleep(1.2)
+        try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read()
+        except urllib.error.HTTPError as e:
+            if e.code != 429: raise
+            time.sleep(min(120, int(e.headers.get('Retry-After') or 15 * (k + 1))))
+    raise RuntimeError('Server ausgelastet')
 tf = Transformer.from_crs(4326, 25832, always_xy=True)
 pics = {}
 a = 9.425
@@ -80,9 +87,10 @@ jobs.sort(key=lambda j: (round(pics[j[1]]['n'] / 40), j[4], -j[0]))
 cache, font, tiles, meta = {}, ImageFont.load_default(18), [], []
 def image(i):
     if i not in cache:
-        if len(cache) > 30: cache.pop(next(iter(cache)))
+        if len(cache) > 120: cache.pop(next(iter(cache)))
         cache[i] = np.asarray(Image.open(io.BytesIO(get(pics[i]['sd']))).convert('RGB'))
     return cache[i]
+wanted = len({j[1] for j in jobs}); print('Fotos', wanted)
 for s, i, f, out, c in jobs:
     try: im = image(i)
     except Exception as e: print('fehlt', e); continue
